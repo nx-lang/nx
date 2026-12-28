@@ -339,7 +339,7 @@ export environment button: ButtonTokens = <ButtonTokens fill={env.color.accent} 
 export let brand: env.Update = <env.Update
   color=<SemanticColors.Update accent={standardPalette.green700} focus={standardPalette.green600} />
   color.text.muted={standardPalette.gray600}
-  button=<ButtonTokens.Update radius=9999 />
+  button=<ButtonTokens.Update radius=9999px />
 />
 ```
 
@@ -442,7 +442,7 @@ type Fade = { from: Ratio  to: Ratio }
 ## Units
 
 Write a `units` clause on the type's line, after any `where`, with two spaces between units and none
-around a factor's `=`. List the unit a plain number is in first:
+around a factor's `=`. List the unit that the stored number is in first:
 
 ```nx
 type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
@@ -452,12 +452,16 @@ type Length =
   | implicit px { value: float64 } units { px  in=96 }
 ```
 
-Prefer a number with its unit, `duration=1.5s` or `opacity=50%`, where the type takes one. It says
-what the number means without a look at the type.
+A type's units are required on written numbers. Write `optional units` only where a plain number is as clear as
+one with a unit, and common: an opacity of `0.5`, a line height of `1.5`, a hue in a color function. Leave
+units required where the number could be read in two ways, such as milliseconds or seconds, or where the unit shows
+what is measured, as in `padding=12px`. Making units optional later breaks no code, while the reverse does.
+
+Where units are optional, use one form within a file.
 
 Use [`Percentage`](/reference/syntax/types#percentages) for a rate or a share that people think of in percent,
 such as a discount, a tax rate or progress. Where a plain fraction is just as usual, as for an opacity or a line height,
-list `%` on a type of its own: `type LineHeight = float64 units { %=0.01 }`. Leave `%` out for coordinates, lengths,
+list `%` on a type of its own: `type LineHeight = float64 optional units { %=0.01 }`. Leave `%` out for coordinates, lengths,
 angles and counts.
 
 ## Union cases

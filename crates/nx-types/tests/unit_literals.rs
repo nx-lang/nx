@@ -278,7 +278,7 @@ fn a_units_clause_needs_a_place_for_one_number() {
 
 #[test]
 fn a_numeric_alias_scales_by_its_factors() {
-    for (written, expected) in [("1.5s", "1500.0"), ("1500ms", "1500.0"), ("1500", "1500.0")] {
+    for (written, expected) in [("1.5s", "1500.0"), ("1500ms", "1500.0")] {
         assert_value(&format!("{DURATION}let x: Duration = {written}"), expected);
     }
     let message = reported(&format!("{PX}let x: Spacing = 50%"), "unknown-unit", "50%");
@@ -473,7 +473,7 @@ fn each_branch_reads_the_same_site() {
         "if(Length.percent value=50.0 Length.px value=12.0)",
     );
     assert_value(
-        "type Rate = float64 units { %=0.01 }\nlet c: boolean = true\nlet x: Rate = {if c { 50% } else { 1.0 }}",
+        "type Rate = float64 units { %=0.01 }\nlet c: boolean = true\nlet x: Rate = {if c { 50% } else { 100% }}",
         "if(0.5 1.0)",
     );
 }
@@ -506,7 +506,7 @@ fn a_property_an_argument_a_default_and_content_are_sites() {
 #[test]
 fn units_reach_a_value_read_by_name() {
     // `d` keeps the units of its declared type without an annotation, in a list and under `?`.
-    let base = format!("{DURATION}let d: Duration = 200\nlet c: boolean = true\n");
+    let base = format!("{DURATION}let d: Duration = 200ms\nlet c: boolean = true\n");
     for (written, expected) in [
         ("let e = {d}\nlet x: float64 = {e + 1s}", "(e Add 1000.0)"),
         (
@@ -523,7 +523,7 @@ fn units_reach_a_value_read_by_name() {
     // A join of types with different units has none.
     for other in [
         "let e: float64 = 1",
-        "type S = float64 units { px }\nlet e: S = 1",
+        "type S = float64 units { px }\nlet e: S = 1px",
     ] {
         for joined in ["{if c { d } else { e }}", "{if c { e } else { d }}"] {
             let source = format!("{base}{other}\nlet j = {joined}\nlet x: float64 = {{j + 1s}}");
@@ -534,7 +534,7 @@ fn units_reach_a_value_read_by_name() {
 
 #[test]
 fn a_percentage_scales_beside_times_and_divide() {
-    let base = format!("{PX}{LENGTH}let space: Spacing = 16\nlet w: float32 = 2\n");
+    let base = format!("{PX}{LENGTH}let space: Spacing = 16px\nlet w: float32 = 2\n");
     assert_value(
         &format!("{base}let x: float64 = {{space * 50%}}"),
         "(space Mul 0.5)",
@@ -556,7 +556,7 @@ fn a_percentage_scales_beside_times_and_divide() {
 
 #[test]
 fn a_sum_of_written_numbers_scales_in_a_product() {
-    let base = "type Channel = float64 units { %=2.55 }\nlet price: float64 = 50\nlet channel: Channel = 200\nlet member: boolean = true\n";
+    let base = "type Channel = float64 units { %=2.55 }\nlet price: float64 = 50\nlet channel: Channel = 80%\nlet member: boolean = true\n";
     for (written, expected) in [
         ("{price * (1 - 20%)}", "(price Mul (1.0 Sub 0.2))"),
         ("{price * -20%}", "(price Mul -0.2)"),
@@ -590,7 +590,7 @@ fn a_sum_of_written_numbers_scales_in_a_product() {
 
 #[test]
 fn a_form_takes_the_units_of_a_value_in_it() {
-    let base = "type Rate = float64 units { %=0.01 }\ntype Channel = float64 units { %=2.55 }\ntype Sale = { price: float64  discount?: Rate  channel?: Channel  plain?: float64 }\nlet sale: Sale = <Sale price=50 />\nlet half: Rate = 50%\nlet channel: Channel = 200\nlet member: boolean = true\n";
+    let base = "type Rate = float64 units { %=0.01 }\ntype Channel = float64 units { %=2.55 }\ntype Sale = { price: float64  discount?: Rate  channel?: Channel  plain?: float64 }\nlet sale: Sale = <Sale price=50 />\nlet half: Rate = 50%\nlet channel: Channel = 80%\nlet member: boolean = true\n";
     for (written, expected) in [
         (
             "{sale.price * (1 - (sale.discount ?? 20%))}",
@@ -754,7 +754,7 @@ fn a_case_whose_percentage_is_hundredths_takes_one_that_scales() {
 #[test]
 fn a_percentage_does_not_scale_where_it_means_something_else() {
     let base = format!(
-        "{LENGTH}{PX}type Width = | implicit px {{ value: float64 }} | percent {{ value: float64 }} units {{ % }}\ntype Channel = float64 units {{ %=2.55 }}\ntype Percent = float64 units {{ %=1 }}\ntype Rate = float64 units {{ %=0.01 }}\nlet part: float64 = 0.25\nlet rate: Rate = 0.5\nlet c: boolean = true\nlet f(rate: Rate): float64 = {{ rate }}\n"
+        "{LENGTH}{PX}type Width = | implicit px {{ value: float64 }} | percent {{ value: float64 }} units {{ % }}\ntype Channel = float64 units {{ %=2.55 }}\ntype Percent = float64 units {{ %=1 }}\ntype Rate = float64 units {{ %=0.01 }}\nlet part: float64 = 0.25\nlet rate: Rate = 50%\nlet c: boolean = true\nlet f(rate: Rate): float64 = {{ rate }}\n"
     );
     let scaled = |ty: &str, written: &str| format!("{base}let x: {ty} = {{{written}}}");
     for (source, meaning) in [
@@ -762,11 +762,11 @@ fn a_percentage_does_not_scale_where_it_means_something_else() {
         (scaled("Percent", "part * 50%"), "100% is 100"),
         (scaled("Channel", "part * 50% - 8.0"), "100% is 255"),
         (
-            scaled("Channel", "if c { part * 50% } else { 1.0 }"),
+            scaled("Channel", "if c { part * 50% } else { 10% }"),
             "100% is 255",
         ),
         (scaled("Channel", "part * (1 - 50%)"), "100% is 255"),
-        (scaled("Channel+", "(part * 50%) (1.0)"), "100% is 255"),
+        (scaled("Channel+", "(part * 50%) (10%)"), "100% is 255"),
         (
             format!("{base}let x(): Channel = {{part * 50%}}"),
             "100% is 255",
@@ -794,7 +794,7 @@ fn a_percentage_does_not_scale_where_it_means_something_else() {
         ("Rate", "part * 50%"),
         ("Channel", "50% + 10%"),
         ("Channel", "f(part * 50%)"),
-        ("Channel", "if part * 50% > 0.1 { 1.0 } else { 2.0 }"),
+        ("Channel", "if part * 50% > 0.1 { 10% } else { 0 }"),
     ] {
         let found = diagnostics(&scaled(ty, written));
         assert!(found.is_empty(), "`{written}` at {ty}: {found:#?}");
@@ -804,7 +804,7 @@ fn a_percentage_does_not_scale_where_it_means_something_else() {
 #[test]
 fn a_sum_takes_the_units_of_its_first_operand_that_has_any() {
     let base = format!(
-        "{DURATION}{PX}let d: Duration = 200\nlet fontSize: Spacing = 16\nlet n: float64 = 1\nlet opacity: Opacity = 0.5\ntype Opacity = float64 where in 0.0..=1.0 units {{ %=0.01 }}\n"
+        "{DURATION}{PX}let d: Duration = 200ms\nlet fontSize: Spacing = 16px\nlet n: float64 = 1\nlet opacity: Opacity = 50%\ntype Opacity = float64 where in 0.0..=1.0 units {{ %=0.01 }}\n"
     );
     for (written, expected) in [
         ("{d + 1s + 50ms}", "((d Add 1000.0) Add 50.0)"),
@@ -881,7 +881,7 @@ fn a_sum_takes_the_units_of_its_first_operand_that_has_any() {
 #[test]
 fn a_comparison_takes_the_other_sides_type() {
     let base = format!(
-        "{DURATION}{LENGTH}type Channel = float64 units {{ %=2.55 }}\nlet d: Duration = 200\nlet width: Length = 12px\nlet channel: Channel = 200\nlet opacity: Opacity = 0.5\ntype Opacity = float64 where in 0.0..=1.0 units {{ %=0.01 }}\nlet n: int = 1\nlet f: float64 = 1\n"
+        "{DURATION}{LENGTH}type Channel = float64 units {{ %=2.55 }}\nlet d: Duration = 200ms\nlet width: Length = 12px\nlet channel: Channel = 80%\nlet opacity: Opacity = 50%\ntype Opacity = float64 where in 0.0..=1.0 units {{ %=0.01 }}\nlet n: int = 1\nlet f: float64 = 1\n"
     );
     for (written, expected) in [
         ("{d > 1s}", "(d Gt 1000.0)"),
@@ -956,4 +956,332 @@ fn what_a_literal_resolved_to_is_kept_for_editors() {
             "96 x96 Length.px",
         ]
     );
+}
+
+// ---- Numbers without a unit ----
+
+/// What each `missing-unit` error of `source` points at, in source order. `source` has nothing else
+/// reported.
+#[track_caller]
+fn without_unit(source: &str) -> Vec<String> {
+    diagnostics(source)
+        .into_iter()
+        .map(|(code, message, at)| {
+            assert_eq!(code, "missing-unit", "`{source}`: {message}");
+            at
+        })
+        .collect()
+}
+
+#[test]
+fn a_written_number_needs_a_unit() {
+    let source = |number: &str| format!("{DURATION}let x: Duration = {number}");
+    assert_eq!(
+        reported(&source("250"), "missing-unit", "250"),
+        "`250` needs a unit here; write `250ms` (the same value) or `250s`"
+    );
+    for (number, value) in [
+        ("0", "0.0"),
+        ("0.0", "0.0"),
+        ("250ms", "250.0"),
+        ("0.25s", "250.0"),
+    ] {
+        assert_value(&source(number), value);
+    }
+}
+
+#[test]
+fn a_unit_is_needed_at_every_kind_of_site() {
+    let declared = format!(
+        "{DURATION}type Fade = {{ delay: Duration }}\n\
+         type Step = (at: Duration, for: Duration)\n\
+         let wait(d: Duration): float64 = {{ d }}\n\
+         let given: Duration? = {{()}}\n\
+         let slow: boolean = true\n"
+    );
+    for (body, numbers) in [
+        ("let d: Duration = 250", &["250"][..]),
+        ("type T = { delay: Duration = 250 }", &["250"]),
+        ("let x = <Fade delay=250 />", &["250"]),
+        ("let x = {wait(250)}", &["250"]),
+        ("let x: Step = (250, 1s)", &["250"]),
+        ("let x: Duration = {if slow { 250 } else { 1s }}", &["250"]),
+        ("let x: Duration = {given ?? 250}", &["250"]),
+        ("let x: Duration+ = {100 1s}", &["100"]),
+    ] {
+        let source = format!("{declared}{body}");
+        assert_eq!(without_unit(&source), numbers, "`{body}`");
+    }
+}
+
+#[test]
+fn a_calculated_value_needs_no_unit() {
+    let declared = format!("{DURATION}let d: Duration = 1s\nlet n: float64 = 1\n");
+    for body in [
+        "let x: Duration = {n * 2}",
+        "let x: Duration = {d + 100}",
+        "let x: Duration = {n}",
+        "let x = {d > 250}",
+    ] {
+        assert!(
+            without_unit(&format!("{declared}{body}")).is_empty(),
+            "`{body}`"
+        );
+    }
+}
+
+/// A number that a calculation may use in place of a value with a unit needs one, where a suffix
+/// would mean the same.
+#[test]
+fn a_stand_in_needs_a_unit_in_a_calculation() {
+    let declared = format!(
+        "{DURATION}type Rate = float64 units {{ %=0.01 }}\n\
+         type RgbChannel = float64 units {{ %=2.55 }}\n\
+         type Len = | implicit px {{ value: float64 }} | percent {{ value: float64 }} units {{ % }}\n\
+         type Take = {{ delay?: Duration  rate?: Rate  channel?: RgbChannel }}\n\
+         let t: Take = <Take />\nlet d: Duration = 1s\nlet slow: boolean = true\nlet n: int = 1\n"
+    );
+    for (body, numbers) in [
+        ("let x = {(t.delay ?? 250) + 1s}", &["250"][..]),
+        ("let x = {2 * (t.delay ?? 250)}", &["250"]),
+        ("let x = {(t.delay ?? 250) > 1s}", &["250"]),
+        ("let x = {2 * if slow { 250 } else { d }}", &["250"]),
+        (
+            "let x = {2 * if n is { 1 => 250 2 => d else => 300 }}",
+            &["250", "300"],
+        ),
+        (
+            "let x = {2 * if slow { 250 } else { if slow { d } else { 300 } }}",
+            &["250", "300"],
+        ),
+        ("let x: RgbChannel = {(t.channel ?? 128) * 2}", &["128"]),
+        // The suffix would be an error, or read by other units.
+        ("let x: float64 = {t.delay ?? 250}", &[]),
+        ("let x: RgbChannel = {(t.rate ?? 0.2) * 2}", &[]),
+        ("let x: Len = {-(t.rate ?? 0.2)}", &[]),
+        ("let x = {d + (t.rate ?? 0.2)}", &[]),
+        // Nothing in it needs a unit.
+        ("let x = {2 * if slow { 250 } else { n }}", &[]),
+        ("let x = {2 * if slow { 250 } else { d * 2 }}", &[]),
+    ] {
+        let source = format!("{declared}{body}");
+        assert_eq!(without_unit(&source), numbers, "`{body}`");
+        // With a unit, each is accepted.
+        let mut fixed = source.clone();
+        for number in numbers {
+            let unit = if *number == "128" { "%" } else { "ms" };
+            fixed = fixed.replace(&format!(" {number} "), &format!(" {number}{unit} "));
+            fixed = fixed.replace(&format!(" {number})"), &format!(" {number}{unit})"));
+        }
+        assert!(without_unit(&fixed).is_empty(), "`{fixed}`");
+    }
+}
+
+#[test]
+fn optional_units_let_a_number_stand() {
+    let opacity = "type Opacity = float64 where in 0.0..=1.0 optional units { %=0.01 }\n";
+    for number in ["0.5", "50%"] {
+        assert_value(&format!("{opacity}let x: Opacity = {number}"), "0.5");
+    }
+    // An alias takes over the units with whether they are optional; a clause of its own replaces
+    // both.
+    let aliases = format!(
+        "{DURATION}type Delay = Duration where <= 5000.0\n\
+         type Loose = Duration optional units {{ ms s=1000 }}\n\
+         type Looser = Loose where > 0.0\ntype Strict = Loose units {{ ms }}\n"
+    );
+    for (ty, needs) in [
+        ("Delay", true),
+        ("Loose", false),
+        ("Looser", false),
+        ("Strict", true),
+    ] {
+        let found = without_unit(&format!("{aliases}let x: {ty} = 250"));
+        assert_eq!(!found.is_empty(), needs, "{ty}");
+    }
+    // They are optional in a join when either side's are.
+    for (a, b) in [("Duration", "Loose"), ("Loose", "Duration")] {
+        let source = format!(
+            "{aliases}let slow: boolean = true\nlet f(a: {a}, b: {b}, c?: float64) = \
+             {{ if slow {{ if slow {{ a }} else {{ b }} }} else {{ 250 }} * 2 }}"
+        );
+        // One of them still needs its unit, and 250 stands in for it.
+        assert_eq!(without_unit(&source).len(), 1, "{source}");
+    }
+}
+
+/// A real number doesn't have to be exact, while a whole one with a unit does, so there is nothing to
+/// offer for one that isn't.
+#[test]
+fn a_number_past_exact_ones_needs_a_unit_too() {
+    let types = "type Size = float64 units { px }\ntype Small = float32 units { px }\n\
+                 type Finite = float64 where finite units { px }\n\
+                 type Below = float64 where <= 0.0 units { px }\n\
+                 type Above = float64 where >= 0.0 units { px }\n";
+    for (ty, number, shown) in [
+        ("Size", "1.0e23", "`100000000000000000000000`"),
+        ("Size", "1.0e999", "this number"),
+        ("Size", "-1.0e999", "this number"),
+        ("Small", "16777217.0", "`16777217`"),
+        ("Finite", "1.0e40", "`1.0e40`"),
+        ("Below", "-1.0e999", "this number"),
+        ("Above", "1.0e999", "this number"),
+    ] {
+        assert_eq!(
+            reported(
+                &format!("{types}let x: {ty} = {number}"),
+                "missing-unit",
+                number
+            ),
+            format!("{shown} needs a unit here; the type takes `px`")
+        );
+    }
+    // Outside the constraint, that is the error.
+    for (ty, number) in [
+        ("Finite", "1.0e999"),
+        ("Below", "1.0e999"),
+        ("Above", "-1.0e999"),
+    ] {
+        let source = format!("{types}let x: {ty} = {number}");
+        reported(&source, "constraint-violation", number);
+    }
+}
+
+#[test]
+fn only_what_is_accepted_is_offered() {
+    let at = |ty: &str, number: &str| {
+        let source = format!(
+            "{DURATION}type Delay = Duration where <= 5000.0\n\
+             type Turn = float64 where >= 0.0 && < 360.0 units {{ turn=360 }}\n\
+             type Wait = float64 units {{ min=60  h=3600 }}\n\
+             type FileSize = int32 units {{ B  KB=1024  MB=1048576  half=0.5 }}\n\
+             type RgbChannel = float64 units {{ %=2.55 }}\n\
+             type Reversed = float64 units {{ s=1000  ms }}\n\
+             let x: {ty} = {number}"
+        );
+        reported(&source, "missing-unit", number)
+    };
+    for (ty, number, advice) in [
+        ("Delay", "250", "write `250ms` (the same value)"),
+        ("Turn", "90", "write `0.25turn` (the same value)"),
+        ("Turn", "100", "the type takes `turn`"),
+        ("Wait", "0.5", "the type takes `min` and `h`"),
+        (
+            "Wait",
+            "90",
+            "write `1.5min` (the same value), `90min` or `90h`",
+        ),
+        (
+            "Wait",
+            "-90",
+            "write `-1.5min` (the same value), `-90min` or `-90h`",
+        ),
+        (
+            "FileSize",
+            "5",
+            "write `5B` (the same value), `5KB` or `5MB`",
+        ),
+        (
+            "FileSize",
+            "4000",
+            "write `4000B` (the same value), `4000KB` or `4000half`",
+        ),
+        ("RgbChannel", "128", "write `128%`"),
+        (
+            "Reversed",
+            "250",
+            "write `250ms` (the same value) or `250s`",
+        ),
+    ] {
+        let expected = format!("`{number}` needs a unit here; {advice}");
+        assert_eq!(at(ty, number), expected, "{ty}");
+    }
+    // Where the type rejects the number itself, that is the one error.
+    for (alias, number, code) in [
+        (
+            "float64 where < 360.0 units { turn=360 }",
+            "400",
+            "constraint-violation",
+        ),
+        (
+            "int32 units { B }",
+            "9999999999",
+            "integer-literal-out-of-range",
+        ),
+        ("int units { B  KB=1024 }", "1.5", "value-type-mismatch"),
+    ] {
+        let found = diagnostics(&format!("type T = {alias}\nlet x: T = {number}"));
+        assert_eq!(found.len(), 1, "{alias}: {found:#?}");
+        assert_eq!(found[0].0, code);
+    }
+}
+
+#[test]
+fn a_number_at_an_implicit_case_needs_the_unit_of_its_field() {
+    let hide = format!("{DURATION}type Hide = | implicit after {{ delay: Duration }} | never\n");
+    let advice = "`250` needs a unit here; write `250ms` (the same value) or `250s`";
+    for value in ["250", "<Hide.after delay=250 />"] {
+        let message = reported(
+            &format!("{hide}let x: Hide = {value}"),
+            "missing-unit",
+            "250",
+        );
+        assert_eq!(message, advice);
+    }
+    // The case names the unit, and its field has none.
+    let length = "type Length = | implicit px { value: float64 } units { px }\n";
+    assert_value(
+        &format!("{length}let x: Length = 120px"),
+        "Length.px value=120.0",
+    );
+    assert!(without_unit(&format!("{length}let x: Length = 120")).is_empty());
+
+    // Another case takes one of the units, so the number is written in the implicit one.
+    let other = format!(
+        "{DURATION}type Rate = float64 units {{ %=0.01 }}\n\
+         type Wait = | implicit after {{ delay: Duration }} | frames {{ count: float64 }} units {{ ms }}\n\
+         type Len = | implicit part {{ value: Rate }} | percent {{ value: float64 }} units {{ % }}\n"
+    );
+    for (ty, value, at, advice) in [
+        (
+            "Len",
+            "20",
+            "20",
+            "write `<Len.part value=2000% />` (the same value) or `<Len.part value=20% />`",
+        ),
+        (
+            "Len",
+            "-0.2",
+            "-0.2",
+            "write `<Len.part value=-20% />` (the same value)",
+        ),
+        (
+            "Wait",
+            "250",
+            "250",
+            "write `<Wait.after delay=250ms />` (the same value) or `250s`",
+        ),
+        // Below a minus, the field's type reads the suffix.
+        (
+            "Wait",
+            "{-(if true { 250 } else { 1s })}",
+            "250",
+            "write `250ms` (the same value) or `250s`",
+        ),
+    ] {
+        let message = reported(&format!("{other}let x: {ty} = {value}"), "missing-unit", at);
+        assert!(message.ends_with(advice), "{message}");
+    }
+}
+
+#[test]
+fn a_missing_unit_changes_no_value() {
+    let source = format!("{DURATION}let x: Duration = 250");
+    let analysis = check_str(&source, "test.nx");
+    let module = analysis.lowered_module.as_ref().expect("a lowered module");
+    let value = module.items().iter().find_map(|item| match item {
+        Item::Value(value) => Some(spelled(module, value.value)),
+        _ => None,
+    });
+    assert_eq!(value.as_deref(), Some("250.0"));
 }

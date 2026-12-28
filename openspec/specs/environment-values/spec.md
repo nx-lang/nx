@@ -244,7 +244,7 @@ named, written inline, or passed through a prop, a local or a `for` item.
 - **THEN** `Hero` SHALL read `b`
 
 #### Scenario: The record is imported under an alias
-- **WHEN** a file contains `import "@nx/design" as design` and `<env.Update radius=<design.RadiusScale.Update md=8 /> />`
+- **WHEN** a file contains `import "@nx/design" as design` and `<env.Update radius=<design.RadiusScale.Update md=8px /> />`
 - **THEN** it SHALL have the value that it has with a plain import and `RadiusScale.Update`
 - **AND** the same field SHALL be accepted in `provide env with { … }` and in `brand with { … }`, where `brand` is an `env.Update`
 

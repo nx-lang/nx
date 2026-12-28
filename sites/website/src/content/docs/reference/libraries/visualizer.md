@@ -244,9 +244,11 @@ range, so `0.0..=1.0` steps by `0.1`, and so do `0.0..=1000.0` with `max=1` and 
 with `min=0 max=1`. A `min` or `max` the constraint does not admit warns as `editor-hint-range`,
 since the viewer will not offer it.
 
-Hints are in the type's own number. A number written with a [unit](/reference/syntax/types#units) keeps
-it as it is edited, and the viewer converts the range, the step and the choices to it: with `step=100`
-on a type with `units { ms  s=1000 }`, `1.5s` steps to `1.6s`.
+Hints are in the type's own number, without a unit. A number written with a
+[unit](/reference/syntax/types#units) keeps it as it is edited, and the viewer converts the range, the step
+and the choices to it: with `step=100` on a type with `units { ms  s=1000 }`, `1.5s` steps to `1.6s`. A
+property that isn't set yet gets the type's usual unit, the one worth 1 or else the first: typing `250` writes
+`250ms`. A choice that can't be written exactly in the value's unit isn't offered.
 
 ```nx
 import "@nx/visualizer"

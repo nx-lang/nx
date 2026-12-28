@@ -1400,6 +1400,63 @@ fn a_standard_library_declaration_is_described() {
     );
 }
 
+/// Spec: "The type of an overridden value".
+#[test]
+fn a_value_with_units_says_what_an_unlisted_place_expects() {
+    let tree = tree_for(
+        "type Radius = float64 where >= 0.0 units { px }\n\
+         type Opacity = float64 optional units { %=0.01 }\n\
+         type Scale = { md: Radius = 4px }\n\
+         environment radius: Scale = <Scale />\n\
+         environment dim: Opacity = 1\n\
+         environment gap: Radius = 14px\n\
+         type Card = { pad: Radius  inner: Scale  steps?: Radius+  count: int = 1 }\n\
+         component <Box content?: object* /> = { content }\n\
+         let base = <Card pad=1px inner=<Scale md=2px /> />\n\
+         let box = <Box env.radius.md=3px env.dim=50% />\n\
+         let zero = <Box env.radius.md=0 />\n\
+         let provided() = {provide env.radius.md=-5px { <Box /> }}\n\
+         let update = <env.Update radius.md=6px gap=13px />\n\
+         let part = <Card.Update pad=7px />\n\
+         let changed = {base with { pad=9px  steps={10px 11px}  count=12  inner.md=8px }}\n\
+         let read = {base with { pad={base.pad} }}\n",
+    );
+    let place = |value: &str| {
+        let node = tree
+            .nodes
+            .iter()
+            .find(|node| node.value.as_deref() == Some(value) && node.role == SourceRole::Literal);
+        node.unwrap_or_else(|| panic!("{value}\n{}", outline(&tree)))
+            .place
+            .clone()
+    };
+    let radius = SourcePlace {
+        ty: "float64 where >= 0.0".to_string(),
+        bounds: Some(SourceBounds {
+            min: Some(SourceNumber(0.0)),
+            ..SourceBounds::default()
+        }),
+        units: vec![SourceUnit {
+            name: "px".to_string(),
+            factor: SourceNumber(1.0),
+        }],
+        units_optional: None,
+    };
+    for value in ["3px", "0", "-5px", "6px", "8px", "9px", "13px"] {
+        assert_eq!(place(value), Some(radius.clone()), "{value}");
+    }
+    let steps = keyed(&tree, "changed.value.steps.value");
+    assert_eq!(steps.place, Some(radius.clone()), "the items of a list");
+    let read = keyed(&tree, "read.value.pad.value");
+    assert_eq!(read.place, Some(radius), "a value read by name");
+    let dim = place("50%").expect("50%");
+    assert_eq!((dim.bounds, dim.units_optional), (None, Some(true)));
+    // A declared property says so itself, and a type without units has nothing to say.
+    for value in ["1px", "2px", "4px", "7px", "10px", "12"] {
+        assert_eq!(place(value), None, "{value}");
+    }
+}
+
 /// Spec: "Suffixed literals and units are described".
 #[test]
 fn numbers_with_units() {
@@ -1451,7 +1508,11 @@ fn numbers_with_units() {
         ("width", &[]),
     ] {
         let property = fade.properties.iter().find(|field| field.name == name);
-        assert_eq!(property.expect(name).units, units, "{name}");
+        let property = property.expect(name);
+        assert_eq!(property.units, units, "{name}");
+        // The library's `Opacity` takes a plain number too.
+        let optional = (name == "opacity").then_some(true);
+        assert_eq!(property.units_optional, optional, "{name}");
     }
     assert_eq!(entry(&tree, "Brief").units, time);
     assert_eq!(entry(&tree, "broken").units, time);

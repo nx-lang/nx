@@ -82,7 +82,7 @@ export type Percentage = float64 units { %=0.01 }
 
 See [Ranges](/reference/syntax/types#ranges) for what `Range` means,
 [`for`](/reference/syntax/for#counting-with-a-range) for counting over one, and
-[Percentages](/reference/syntax/types#percentages) for `Percentage`, whose numbers are to be written with `%`.
+[Percentages](/reference/syntax/types#percentages) for `Percentage`, whose written numbers need their `%`.
 
 ## Standard libraries
 A **standard library** contains compiler-owned declarations, expressed in NX source or provided

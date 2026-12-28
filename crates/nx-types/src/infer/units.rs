@@ -10,7 +10,7 @@
 use super::{ContextualResolution, InferenceContext, UnionEntry};
 use crate::semantics::is_object_type;
 use crate::ty::{Interval, Occurrence, Primitive, Type, UnionCaseType, UnionType};
-use crate::units::{list_names, Decimal, Units};
+use crate::units::{list_names, list_or, Decimal, Unit, Units};
 use nx_diagnostics::TextSpan;
 use nx_hir::ast::{self, BinOp, Literal, OrderedFloat};
 use nx_hir::{ExprId, Item, Name, UnionCaseDef, UnitsClause};
@@ -37,44 +37,134 @@ pub(super) enum UnitSite {
     },
 }
 
-/// A number written without `%` where the prelude's `Percentage` is expected, or a type built on it.
+/// A number written without a unit where the type expected needs one.
 #[derive(Debug)]
-pub(super) struct UnsuffixedPercentage {
+pub(super) struct UnsuffixedNumber {
     /// The number written.
     value: Decimal,
-    /// The constraints its value has to satisfy.
-    constraints: Vec<(Primitive, Interval)>,
-    /// How to write the percentage where another case of the expected union takes `%`: the start of
-    /// an element, up to its value.
-    written_out: Option<String>,
+    /// The units it can be written with.
+    units: Vec<OfferedUnit>,
+    /// The types its value has to fit.
+    types: Vec<(Primitive, Interval)>,
+    /// The implicit case to write out for some of the units.
+    case: Option<CaseSite>,
 }
 
-impl UnsuffixedPercentage {
-    /// The warning, or `None` when no percentage it could be is accepted there.
-    fn message(&self) -> Option<String> {
-        let Self { value, .. } = self;
-        let accepted = |value: &Decimal| {
-            self.constraints.iter().all(|(base, interval)| {
-                super::constraints::constant_satisfies(value.to_f64(), *base, interval)
-            })
+/// A unit that is accepted where a number is written.
+#[derive(Debug)]
+struct OfferedUnit {
+    unit: Unit,
+    /// Whether the suffix alone would be another case of the union expected, so that the number has
+    /// to be written as the implicit one.
+    is_in_case: bool,
+}
+
+/// The implicit case of a union, as a module writes it out.
+enum CaseElement {
+    /// The start of the element, up to the field's value.
+    Start(String),
+    /// The case and its union, neither of which the module has a name for.
+    Unnamed { case: String, union: String },
+}
+
+/// Where an implicit case's field is, for a number written at its union.
+#[derive(Debug, Clone)]
+pub(super) struct CaseSite {
+    /// The units that other cases of the union list, so that a number with one is that case.
+    pub(super) taken: Vec<Name>,
+    /// The implicit case.
+    pub(super) case: ContextualResolution,
+    /// The case's field.
+    pub(super) field: Name,
+}
+
+impl UnsuffixedNumber {
+    /// The error, or `None` when the number is itself outside the constraint and no unit helps, so
+    /// that the error for its value is enough. `element` is the implicit case written out, where a
+    /// unit has to be in it.
+    fn message(&self, element: Option<&CaseElement>) -> Option<String> {
+        let Self { value, units, .. } = self;
+        let unnamed = match element {
+            Some(CaseElement::Unnamed { case, union }) => Some((case, union)),
+            _ => None,
         };
-        let written = |percentage: &Decimal| match &self.written_out {
-            Some(start) => format!("`{start}{percentage}% />`"),
-            None => format!("`{percentage}%`"),
+        let mut choices = Vec::new();
+        let mut offer = |number: &Decimal, offered: &OfferedUnit, keeps_value: bool| {
+            if self.accepts(&number.times(&offered.unit.factor)) {
+                let note = if keeps_value { " (the same value)" } else { "" };
+                let suffix = &offered.unit.name;
+                match element.filter(|_| offered.is_in_case) {
+                    None => choices.push(format!("`{number}{suffix}`{note}")),
+                    Some(CaseElement::Start(start)) => {
+                        choices.push(format!("`{start}{number}{suffix} />`{note}"));
+                    }
+                    Some(CaseElement::Unnamed { .. }) => {}
+                }
+            }
         };
-        let hundredfold = value.times(&Decimal::parse("100")?);
-        let same = accepted(value).then(|| written(&hundredfold));
-        // `20` is likelier to be meant as `20%`, while `0.2` hardly ever is `0.2%`.
-        let meant = (value.to_f64().abs() >= 1.0 && accepted(&value.times(&Decimal::percent())))
-            .then(|| format!("{} if that is what you mean", written(value)));
-        let advice = [same, meant].into_iter().flatten().collect::<Vec<_>>();
-        if advice.is_empty() {
-            return None;
+        let (keeping, others): (Vec<_>, Vec<_>) = units
+            .iter()
+            .partition(|offered| offered.unit.factor == Decimal::one());
+        let first = units.first()?;
+        if keeping.is_empty() {
+            if let Some(number) = value.divided_by(&first.unit.factor) {
+                offer(&number, first, true);
+            }
+        }
+        for offered in &keeping {
+            offer(value, offered, true);
+        }
+        // `20` is likelier to be meant as `20%`, while `0.2` hardly ever is `0.2%`. Alone, without the
+        // unit that would keep the value, another one would look like the right choice.
+        if unnamed.is_none() && (!keeping.is_empty() || value.to_f64().abs() >= 1.0) {
+            for offered in &others {
+                offer(value, offered, false);
+            }
+        }
+        if choices.is_empty() {
+            let names = list_names(units.iter().map(|offered| offered.unit.name.as_str()));
+            let help = match unnamed {
+                Some((case, union)) => {
+                    format!("`{case}` takes {names}, but this module has no name for `{union}`")
+                }
+                None => format!("the type takes {names}"),
+            };
+            // Its digits aren't known; see `unsuffixed_numbers_in`.
+            let number = match value.to_f64().is_infinite() {
+                true => "this number".to_string(),
+                false => format!("`{value}`"),
+            };
+            return self
+                .is_within_constraints(value)
+                .then(|| format!("{number} needs a unit here; {help}"));
         }
         Some(format!(
-            "`{value}` is {hundredfold}% here; write {}",
-            advice.join(", or ")
+            "`{value}` needs a unit here; write {}",
+            list_or(&choices)
         ))
+    }
+
+    /// Whether every type the number has to fit holds `value`.
+    fn accepts(&self, value: &Decimal) -> bool {
+        self.types.iter().all(|(base, _)| holds(*base, value)) && self.is_within_constraints(value)
+    }
+
+    fn is_within_constraints(&self, value: &Decimal) -> bool {
+        self.types.iter().all(|(base, interval)| {
+            super::constraints::constant_satisfies(value.to_f64(), *base, interval)
+        })
+    }
+}
+
+/// Whether a number with a unit that comes to `value` can be a `base`.
+fn holds(base: Primitive, value: &Decimal) -> bool {
+    match base {
+        Primitive::Int32 => value
+            .to_i64()
+            .is_some_and(|value| i32::try_from(value).is_ok()),
+        _ if base.is_integer() => value.to_i64().is_some(),
+        Primitive::Float32 => !value.is_whole() || value.equals_float(f64::from(value.to_f32())),
+        _ => !value.is_whole() || value.equals_float(value.to_f64()),
     }
 }
 
@@ -235,7 +325,7 @@ impl InferenceContext<'_> {
         } else {
             ty
         };
-        self.note_missing_percent(expr, expected);
+        self.note_missing_unit(expr, expected, None);
         let percent = match case_percent {
             Some(factor) => (factor != Decimal::percent())
                 .then(|| "the value is itself a percentage".to_string()),
@@ -251,44 +341,47 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// Notes each number other than 0 that `expr` writes without `%` where `expected` is the
-    /// prelude's `Percentage`, or a type built on it, for [`Self::report_missing_percents`].
+    /// Notes each number other than 0 that `expr` writes without a unit where `expected` needs one,
+    /// for [`Self::report_missing_units`], and that `expr` is where units are taken. `case` is given
+    /// where `expected` is the type of the implicit case's field, and the number is written at the
+    /// union.
     ///
-    /// <para>`discount=20` reads as 20% and would be 2000%. Only a number that is itself the value
-    /// is one: a number in arithmetic may be a count, as in `used / 40`.</para>
-    pub(super) fn note_missing_percent(&mut self, expr: ExprId, expected: &Type) {
-        self.note_missing_percent_in_case(expr, expected, None);
-    }
-
-    /// Like [`Self::note_missing_percent`], for the implicit case's field of a union. Where another
-    /// case takes `%`, `written_out` is the start of the implicit case as an element, up to the
-    /// field's value.
-    pub(super) fn note_missing_percent_in_case(
+    /// <para>`duration=250` doesn't say whether that is milliseconds or seconds. Only a number that
+    /// is itself the value is noted: one in arithmetic may be a count, as in `used / 40`.</para>
+    pub(super) fn note_missing_unit(
         &mut self,
         expr: ExprId,
         expected: &Type,
-        written_out: Option<String>,
+        case: Option<&CaseSite>,
     ) {
         let item = expected.item();
         let bounds = self.prelude_range_argument(item);
         let number_ty = bounds.as_ref().unwrap_or(item);
-        if number_ty.units().expects_percent() {
-            self.note_unsuffixed_numbers(expr, number_ty.constraint(), written_out);
+        let Some(base) = number_ty.numeric_item() else {
+            return;
+        };
+        if case.is_none() && bounds.is_none() && !number_ty.units().is_empty() {
+            self.unit_sites.insert(expr, item.clone());
+        }
+        if number_ty.units().is_required() {
+            let units: Vec<Unit> = number_ty.units().iter().cloned().collect();
+            let interval = number_ty
+                .constraint()
+                .map_or(Interval::ALL, |(_, interval)| interval);
+            self.note_unsuffixed_numbers(expr, &units, (base, interval), case);
         }
     }
 
-    /// Like [`Self::note_missing_percent`], for the fallbacks in `operand`, which is written in a
-    /// calculation or a comparison and reads its suffixes at `site`: the 20 of
-    /// `price * (1 - (discount ?? 20))` stands in for a percentage.
+    /// Like [`Self::note_missing_unit`], for the numbers in `operand` that stand in for a value
+    /// which needs a unit. It is written in a calculation or a comparison and reads its suffixes at
+    /// `site`: the 20 of `price * (1 - (discount ?? 20))` stands in for a percentage.
     ///
     /// <para>Elsewhere the type expected of the value decides what `20%` would be.</para>
-    fn note_missing_percent_in_fallbacks(&mut self, operand: ExprId, site: &UnitSite) {
+    fn note_missing_units_in_stand_ins(&mut self, operand: ExprId, site: &UnitSite) {
         let UnitSite::Type(ty) = site else {
             return;
         };
-        let units = ty.units();
-        let percent = units.get("%").map(|unit| &unit.factor);
-        if percent != Some(&Decimal::percent()) {
+        if ty.units().is_empty() {
             return;
         }
         if let Some((op, lhs, rhs, _)) = self.additive_parts(operand) {
@@ -297,84 +390,167 @@ impl InferenceContext<'_> {
                 // a number first.
                 let makes_text = op == BinOp::Add && self.recorded_type(other) == Type::string();
                 if !makes_text || self.additive_parts(part).is_some() {
-                    self.note_missing_percent_in_fallbacks(part, site);
+                    self.note_missing_units_in_stand_ins(part, site);
                 }
             }
             return;
         }
-        match self.expr(operand) {
-            ast::Expr::BinaryOp { .. } | ast::Expr::Range { .. } => return,
-            ast::Expr::Coalesce { left, right, .. } => {
-                let (left, right) = (*left, *right);
-                if (self.recorded_type(left).item().units()).expects_percent() {
-                    // The left side's constraint is not the fallback's.
-                    self.note_unsuffixed_numbers(right, None, None);
+        if matches!(
+            self.expr(operand),
+            ast::Expr::BinaryOp { .. } | ast::Expr::Range { .. }
+        ) {
+            return;
+        }
+        if matches!(
+            self.expr(operand),
+            ast::Expr::Coalesce { .. } | ast::Expr::If { .. } | ast::Expr::Match { .. }
+        ) {
+            if let Some(value) = self.value_needing_unit(operand) {
+                // A suffix is read by the units of the site, so it says the same only where both
+                // give it the same factor.
+                let read = ty.units();
+                let units: Vec<Unit> = value
+                    .units()
+                    .iter()
+                    .filter(|unit| read.get(unit.name.as_str()) == Some(*unit))
+                    .cloned()
+                    .collect();
+                if let Some(base) = ty.numeric_item().filter(|_| !units.is_empty()) {
+                    // The constraint of the value beside it is not the number's.
+                    self.note_unsuffixed_numbers(operand, &units, (base, Interval::ALL), None);
                 }
             }
-            _ => {}
         }
         for part in self.valued_parts(operand) {
-            self.note_missing_percent_in_fallbacks(part, site);
+            self.note_missing_units_in_stand_ins(part, site);
+        }
+    }
+
+    /// The type of the first value that `expr` can have which needs a unit, as that of `delay` in
+    /// `delay ?? 250`. A calculated value needs none.
+    fn value_needing_unit(&self, expr: ExprId) -> Option<Type> {
+        let ty = self.env.get_expr_type(expr)?;
+        if ty.units().is_required() {
+            return Some(ty.item().clone());
+        }
+        match self.expr(expr) {
+            ast::Expr::BinaryOp { .. }
+            | ast::Expr::UnaryOp { .. }
+            | ast::Expr::Range { .. }
+            | ast::Expr::Array { .. } => None,
+            _ => self
+                .valued_parts(expr)
+                .into_iter()
+                .find_map(|part| self.value_needing_unit(part)),
         }
     }
 
     fn note_unsuffixed_numbers(
         &mut self,
         expr: ExprId,
-        constraint: Option<(Primitive, Interval)>,
-        written_out: Option<String>,
+        units: &[Unit],
+        ty: (Primitive, Interval),
+        case: Option<&CaseSite>,
     ) {
         let mut numbers = Vec::new();
-        // A case written out can't be negated.
-        self.unsuffixed_numbers_in(expr, written_out.is_none(), &mut numbers);
-        for (number, value) in numbers {
+        self.unsuffixed_numbers_in(expr, ty.0, true, &mut numbers);
+        for (number, value, is_direct) in numbers {
+            let offered = units.iter().filter_map(|unit| {
+                let taken_by = case.filter(|case| case.taken.contains(&unit.name));
+                // Below a minus, `%` could mean the other case; see `report_scaling`.
+                if taken_by.is_some() && !is_direct && unit.name.as_str() == "%" {
+                    return None;
+                }
+                Some(OfferedUnit {
+                    unit: unit.clone(),
+                    is_in_case: taken_by.is_some() && is_direct,
+                })
+            });
+            let units: Vec<_> = offered.collect();
+            if units.is_empty() {
+                continue;
+            }
             let noted = self
-                .unsuffixed_percentages
+                .unsuffixed_numbers
                 .entry(number)
-                .or_insert_with(|| UnsuffixedPercentage {
+                .or_insert_with(|| UnsuffixedNumber {
                     value,
-                    constraints: Vec::new(),
-                    written_out: None,
+                    units: Vec::new(),
+                    types: Vec::new(),
+                    case: None,
                 });
-            noted.constraints.extend(constraint);
-            if written_out.is_some() {
-                noted.written_out = written_out.clone();
+            noted.units = units;
+            noted.case = case.cloned();
+            noted.types.push(ty);
+        }
+    }
+
+    /// Reports the numbers [`Self::note_missing_unit`] found, once every type expected of each is
+    /// known.
+    pub(super) fn report_missing_units(&mut self) {
+        for (number, noted) in std::mem::take(&mut self.unsuffixed_numbers) {
+            let site = (noted.case.as_ref())
+                .filter(|_| noted.units.iter().any(|offered| offered.is_in_case));
+            let element = site.map(|site| self.case_element(site));
+            if let Some(message) = noted.message(element.as_ref()) {
+                let span = self.expr_span(number);
+                self.error("missing-unit", message, span);
             }
         }
     }
 
-    /// Warns of the numbers [`Self::note_missing_percent`] found, once every type expected of each
-    /// is known.
-    ///
-    /// <para>What a warning says to write is accepted where the number is. A number no percentage
-    /// can replace is outside a type's constraint, which is reported already.</para>
-    pub(super) fn report_missing_percents(&mut self) {
-        let mut numbers: Vec<_> = std::mem::take(&mut self.unsuffixed_percentages)
-            .into_iter()
-            .map(|(number, noted)| (self.expr_span(number), noted))
-            .collect();
-        numbers.sort_by_key(|(span, _)| span.start());
-        for (span, noted) in numbers {
-            if let Some(message) = noted.message() {
-                self.warn("percentage-without-unit", message, span);
-            }
+    /// The implicit case of `site` as this module writes it out. The union may be known here only
+    /// under another name, or not at all.
+    fn case_element(&mut self, site: &CaseSite) -> CaseElement {
+        let ContextualResolution {
+            type_name,
+            member,
+            origin,
+        } = &site.case;
+        let name = match origin {
+            Some(origin) => self
+                .visible_union_name(Some(origin))
+                .or_else(|| self.visible_union_alias(origin)),
+            None => Some(type_name.clone()),
+        };
+        match name {
+            Some(name) => CaseElement::Start(format!("<{name}.{member} {}=", site.field)),
+            None => CaseElement::Unnamed {
+                case: format!("{type_name}.{member}"),
+                union: type_name.to_string(),
+            },
         }
     }
 
-    /// The plain numbers other than 0 that `expr` can have as its value, negated ones included.
-    /// Without `negated_forms`, a minus counts only right before a number, not as in `-(p ?? 0.2)`.
+    /// The plain numbers other than 0 that `expr` can have as its value, negated ones included, and
+    /// that a `base` holds. Each comes with whether the site's type reaches it as it is, and not
+    /// through the minus of `-(p ?? 0.2)` or a range.
     fn unsuffixed_numbers_in(
         &self,
         expr: ExprId,
-        negated_forms: bool,
-        found: &mut Vec<(ExprId, Decimal)>,
+        base: Primitive,
+        is_direct: bool,
+        found: &mut Vec<(ExprId, Decimal, bool)>,
     ) {
+        // One the type can't hold is an error of its own.
         let written = |expr, sign: &str| match self.expr(expr) {
-            // One a `float64` can't hold is an error of its own.
-            ast::Expr::Literal(Literal::Int(value)) => Primitive::Float64
-                .represents_integer_exactly(*value)
-                .then(|| format!("{sign}{value}")),
-            ast::Expr::Literal(Literal::Float(value)) => Some(format!("{sign}{}", value.0)),
+            ast::Expr::Literal(Literal::Int(value)) => Some((
+                format!("{sign}{value}"),
+                if base.is_float() {
+                    base.represents_integer_exactly(*value)
+                } else {
+                    base != Primitive::Int32 || i32::try_from(*value).is_ok()
+                },
+            )),
+            // A number that large is infinite by now, and any other that is stands for it. A minus
+            // before a literal is part of it.
+            ast::Expr::Literal(Literal::Float(value)) if value.0.is_infinite() => {
+                let sign = if value.0 < 0.0 { "-" } else { sign };
+                Some((format!("{sign}1e400"), base.is_float()))
+            }
+            ast::Expr::Literal(Literal::Float(value)) => {
+                Some((format!("{sign}{}", value.0), base.is_float()))
+            }
             _ => None,
         };
         let number = match self.expr(expr) {
@@ -385,21 +561,18 @@ impl InferenceContext<'_> {
             } => written(*operand, "-"),
             _ => written(expr, ""),
         };
-        if let Some(value) = number.and_then(|number| Decimal::parse(&number)) {
-            if value.to_f64() != 0.0 {
-                found.push((expr, value));
-            }
+        if let Some((number, is_held)) = number {
+            let value = Decimal::parse(&number).filter(|value| is_held && value.to_f64() != 0.0);
+            found.extend(value.map(|value| (expr, value, is_direct)));
             return;
         }
-        let is_skipped = match self.expr(expr) {
-            ast::Expr::BinaryOp { .. } => true,
-            ast::Expr::UnaryOp { .. } => !negated_forms,
-            _ => false,
+        let is_direct = match self.expr(expr) {
+            ast::Expr::BinaryOp { .. } => return,
+            ast::Expr::UnaryOp { .. } | ast::Expr::Range { .. } => false,
+            _ => is_direct,
         };
-        if !is_skipped {
-            for part in self.valued_parts(expr) {
-                self.unsuffixed_numbers_in(part, negated_forms, found);
-            }
+        for part in self.valued_parts(expr) {
+            self.unsuffixed_numbers_in(part, base, is_direct, found);
         }
     }
 
@@ -419,7 +592,7 @@ impl InferenceContext<'_> {
 
     /// What one `%` is of the number that `case` stores, when it lists `%`.
     pub(super) fn percent_of_case(case: &UnionCaseDef) -> Option<Decimal> {
-        let units = Units::from_defs(&case.units.as_ref()?.units);
+        let units = Units::from_clause(case.units.as_ref()?);
         units.get("%").map(|unit| unit.factor.clone())
     }
 
@@ -435,8 +608,8 @@ impl InferenceContext<'_> {
         meaning: &str,
         case: Option<&str>,
     ) -> bool {
-        // For the same reason, a number in it is not one to write with `%`.
-        self.forget_missing_percents(expr);
+        // For the same reason, a number in it is not one to write with a `%` of hundredths.
+        self.reject_percents(expr);
         let mut literals = Vec::new();
         self.fraction_percentages_in(expr, &mut literals);
         for literal in &literals {
@@ -462,10 +635,19 @@ impl InferenceContext<'_> {
         !literals.is_empty()
     }
 
-    fn forget_missing_percents(&mut self, expr: ExprId) {
-        self.unsuffixed_percentages.remove(&expr);
+    /// Leaves `%` out of what a number noted in `expr` can be written with, where it would be read as
+    /// hundredths.
+    fn reject_percents(&mut self, expr: ExprId) {
+        if let Some(noted) = self.unsuffixed_numbers.get_mut(&expr) {
+            noted.units.retain(|OfferedUnit { unit, .. }| {
+                unit.name.as_str() != "%" || unit.factor != Decimal::percent()
+            });
+            if noted.units.is_empty() {
+                self.unsuffixed_numbers.remove(&expr);
+            }
+        }
         for part in self.valued_parts(expr) {
-            self.forget_missing_percents(part);
+            self.reject_percents(part);
         }
     }
 
@@ -634,7 +816,7 @@ impl InferenceContext<'_> {
                 return ty;
             };
             let site = UnitSite::Type(units);
-            self.note_missing_percent_in_fallbacks(expr, &site);
+            self.note_missing_units_in_stand_ins(expr, &site);
             return if ty == Type::PendingUnits {
                 self.resolve_additive(expr, &site)
             } else {
@@ -658,8 +840,8 @@ impl InferenceContext<'_> {
         }
         let lhs_site = self.operand_site(op, lhs, rhs);
         let rhs_site = self.operand_site(op, rhs, lhs);
-        self.note_missing_percent_in_fallbacks(lhs, &lhs_site);
-        self.note_missing_percent_in_fallbacks(rhs, &rhs_site);
+        self.note_missing_units_in_stand_ins(lhs, &lhs_site);
+        self.note_missing_units_in_stand_ins(rhs, &rhs_site);
         let lhs_ty = self.resolve_units_of(lhs, lhs_ty, &lhs_site);
         let rhs_ty = self.resolve_units_of(rhs, rhs_ty, &rhs_site);
         self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span)
@@ -1128,7 +1310,7 @@ impl InferenceContext<'_> {
             .cases
             .iter()
             .filter(|case| only.is_none_or(|only| case.name == *only))
-            .filter_map(|case| Some((case, Units::from_defs(&case.units.as_ref()?.units))))
+            .filter_map(|case| Some((case, Units::from_clause(case.units.as_ref()?))))
             .collect();
         let found = cases
             .iter()
@@ -1279,7 +1461,7 @@ impl InferenceContext<'_> {
                                 Type::Error
                             }
                         };
-                        let case_units = Units::from_defs(&clause.units);
+                        let case_units = Units::from_clause(clause);
                         let field_units = field_ty.units();
                         for unit in &clause.units {
                             let first = claimed.iter().find(|(name, _)| *name == unit.name);
@@ -1323,25 +1505,11 @@ impl InferenceContext<'_> {
 
     /// `ty`, the target of an alias of `declaring_module`, with the units the alias declares. Units
     /// on anything but one number are reported where the alias is declared, and are dropped here.
-    ///
-    /// <para>The prelude's one alias that lists `%` is `Percentage`, whose numbers are to be written
-    /// with it.</para>
-    pub(super) fn with_declared_units(
-        ty: Type,
-        clause: Option<&UnitsClause>,
-        declaring_module: &str,
-    ) -> Type {
-        let Some(clause) = clause.filter(|_| is_one_number(&ty)) else {
-            return ty;
-        };
-        let units = Units::from_defs(&clause.units);
-        let is_percentage =
-            declaring_module == nx_hir::PRELUDE_MODULE_IDENTITY && units.get("%").is_some();
-        ty.with_units(if is_percentage {
-            units.expecting_percent()
-        } else {
-            units
-        })
+    pub(super) fn with_declared_units(ty: Type, clause: Option<&UnitsClause>) -> Type {
+        match clause {
+            Some(clause) if is_one_number(&ty) => ty.with_units(Units::from_clause(clause)),
+            _ => ty,
+        }
     }
 }
 

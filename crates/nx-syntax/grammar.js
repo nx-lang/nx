@@ -59,7 +59,10 @@ module.exports = grammar({
     [$.embed_text_run],
     [$.identifier_expression, $.qualified_markup_name],
     // `type A = B units { … }` is an alias unless a `|` follows, which makes `B` a union case.
-    [$._union_case_name_and_body, $.qualified_name],
+    [$._case_name, $.qualified_name],
+    // `| implicit units { … }` is a case named `implicit` with a clause, or one named `units`.
+    [$._case_name, $.implicit_modifier],
+    [$._case_name, $.implicit_modifier, $.qualified_name],
     // `type A = (B` is an alias in parentheses, or the start of a field's name or modifier.
     [$._property_name, $.qualified_name],
     [$._property_modifier, $.qualified_name],
@@ -246,14 +249,18 @@ module.exports = grammar({
 
     // `units { ms  s=1000 }`: the suffixes a numeric alias or a union case takes, each with the
     // factor that turns one of it into the stored number. `units` is a keyword only here, so it
-    // stays usable as a name. An empty clause, any name, and any numeric factor parse, so that
-    // validation can say what is wrong with them.
+    // stays usable as a name. `optional` before it lets a plain number stand without a unit. An empty
+    // clause, `optional` on a union case, any name, and any numeric factor parse, so that validation
+    // can say what is wrong with them.
     units_clause: $ => seq(
+      optional(field('optional', $.optional_modifier)),
       'units',
       '{',
       repeat($.unit_definition),
       '}',
     ),
+
+    optional_modifier: $ => 'optional',
 
     unit_definition: $ => seq(
       field('name', choice($.identifier, '%')),
@@ -308,10 +315,24 @@ module.exports = grammar({
     // keyword only before a case's name, so a case may still be called `implicit`.
     implicit_modifier: $ => 'implicit',
 
+    // After `implicit`, which may be a case's whole name, a `units` clause may follow, so there the
+    // words that start one are named as names too.
+    _case_name: $ => choice(
+      field('name', choice($.identifier, alias('implicit', $.identifier))),
+      seq(
+        field('implicit', $.implicit_modifier),
+        field('name', choice(
+          $.identifier,
+          alias('implicit', $.identifier),
+          alias('optional', $.identifier),
+          alias('units', $.identifier),
+        )),
+      ),
+    ),
+
     _union_case_name_and_body: $ => choice(
       seq(
-        optional(field('implicit', $.implicit_modifier)),
-        field('name', choice($.identifier, alias('implicit', $.identifier))),
+        $._case_name,
         optional($._braced_fields),
         optional(field('units', $.units_clause)),
       ),
@@ -319,8 +340,7 @@ module.exports = grammar({
     ),
 
     _positional_case: $ => seq(
-      optional(field('implicit', $.implicit_modifier)),
-      field('name', choice($.identifier, alias('implicit', $.identifier))),
+      $._case_name,
       $._positional_fields,
       optional(field('units', $.units_clause)),
     ),

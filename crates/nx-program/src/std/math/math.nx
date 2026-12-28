@@ -98,7 +98,7 @@ export external degreesToRadians(x: float64): float64
 export external radiansToDegrees(x: float64): float64
 
 /// A position between two values, as a fraction: 50% is halfway.
-type Position = float64 units { %=0.01 }
+type Position = float64 optional units { %=0.01 }
 
 /// Interpolates from a to b by t, without clamping t; values outside [0, 1] extrapolate.
 /// Returns a exactly at t = 0 and b exactly at t = 1, including their zero signs.

@@ -1,5 +1,5 @@
 module shared/bounds.nx fingerprint 9215827138459482051
-links @nx/prelude.nx version "1" fingerprint 11308444205721768122
+links @nx/prelude.nx version "1" fingerprint 5907298061854100762
 entrypoints functions [half closed sameBounds fractional] components []
 
 function half(): @nx/prelude.nx:Range @2:1-2:45 =

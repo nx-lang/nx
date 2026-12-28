@@ -70,6 +70,13 @@ export interface EditTarget {
    */
   readonly units?: NumberUnits;
   /**
+   * The unit a number needs here, by suffix, when the reader gives none: the one worth 1, or else the
+   * first its type lists. Nothing where a plain number is taken.
+   */
+  readonly usual?: string;
+  /** A plain number as the source writes it, where `value` holds the same value in the usual unit. */
+  readonly plain?: string;
+  /**
    * The element and the property the value is set on, for a whole value of an attribute or of a
    * property the element does not write.
    */
@@ -204,6 +211,94 @@ function numberUnits(
     }
   }
   return accepted.size === 0 ? undefined : accepted;
+}
+
+/** What a number's place, a property, an alias or a `let`, declares about its units and bounds. */
+type UnitsPlace = Pick<SourceProperty, "units" | "unitsOptional" | "bounds">;
+
+/**
+ * The unit a plain number needs at `place`, or, at a `union`, in the field of its implicit case: the
+ * one worth 1, or else the first listed. Nothing where units are optional or there are none, nor where
+ * another case of the union lists that unit, which would select that case. `accepted` is what
+ * `numberUnits` gives for the place.
+ */
+function usualUnit(place: UnitsPlace | undefined, union: SourceDeclaration | undefined, accepted: NumberUnits | undefined): string | undefined {
+  const listed = place?.units?.length ? place : union?.cases?.find((candidate) => candidate.implicit !== undefined)?.implicit;
+  if (listed?.units === undefined || listed.unitsOptional === true) {
+    return undefined;
+  }
+  const usual = (listed.units.find((unit) => unit.factor === 1) ?? listed.units[0])?.name;
+  const unit = usual === undefined ? undefined : accepted?.get(usual);
+  return unit === undefined || unit.case !== undefined ? undefined : usual;
+}
+
+/** `text`, a plain number, as the same value in the `usual` unit, or as it is where that can't be written exactly. */
+export function inUsualUnit(text: string, units: NumberUnits | undefined, usual: string | undefined): string {
+  const unit = usual === undefined ? undefined : units?.get(usual);
+  if (unit === undefined || !isNumericLiteral(text)) {
+    return text;
+  }
+  const converted = exactlyInUnit(text, unit.factor);
+  return converted === undefined ? text : converted + usual!;
+}
+
+/** `text`, a numeric literal, as the number of units worth `factor` that is exactly the same value, if there is one. */
+export function exactlyInUnit(text: string, factor: number): string | undefined {
+  const value = decimalOf(text);
+  const unit = decimalOf(String(factor));
+  if (unit.digits === 0n) {
+    return undefined;
+  }
+  // Nobody means a number past any float's range, and writing it out could take gigabytes.
+  if (Math.abs(value.exponent) > MOST_ZEROS) {
+    return undefined;
+  }
+  let { digits } = value;
+  let exponent = value.exponent - unit.exponent;
+  while (digits % unit.digits !== 0n) {
+    digits *= 10n;
+    exponent -= 1;
+    if (exponent < -MOST_DECIMALS) {
+      return undefined;
+    }
+  }
+  digits /= unit.digits;
+  const sign = digits < 0n ? "-" : "";
+  const whole = (digits < 0n ? -digits : digits).toString().padStart(1 - exponent, "0") + "0".repeat(Math.max(0, exponent));
+  const point = exponent < 0 ? whole.length + exponent : whole.length;
+  const decimals = whole.slice(point).replace(/0+$/, "");
+  return digits === 0n ? "0" : `${sign}${whole.slice(0, point)}${decimals === "" ? "" : `.${decimals}`}`;
+}
+
+/** The most decimals a converted number is written with, past which no one wrote the value. */
+const MOST_DECIMALS = 15;
+
+/** The largest power of ten a number is written out from. */
+const MOST_ZEROS = 400;
+
+/** `text`, a number, as a whole number times a power of ten. */
+function decimalOf(text: string): { digits: bigint; exponent: number } {
+  const [, sign, number] = /^(-?)(.*)$/.exec(text)!;
+  if (/^0[xX]/.test(number!)) {
+    return { digits: sign === "-" ? -BigInt(number!) : BigInt(number!), exponent: 0 };
+  }
+  const [mantissa, power] = number!.split(/[eE]/);
+  const [whole, decimals = ""] = mantissa!.split(".");
+  const digits = BigInt(whole! + decimals);
+  return { digits: sign === "-" ? -digits : digits, exponent: Number(power ?? 0) - decimals.length };
+}
+
+/**
+ * The units a number takes where the name at `at` is written, when a value typed `spelled` in the
+ * module `from` replaces it, and the usual one of them.
+ */
+export function unitsInPlaceOf(index: TreeIndex, at: number, spelled: string | undefined, from?: string): Pick<EditTarget, "units" | "usual"> {
+  const declared = resolveType(index, spelled, from);
+  const union = declared.base === undefined ? undefined : declarationNamed(index, declared.base, "union", declared.from);
+  const place = placeOf(index, at);
+  const units = numberUnits(index, declared.base, place?.units, hintsOf(index, at, spelled), place?.bounds, union);
+  const usual = usualUnit(place, union, units);
+  return { ...(units === undefined ? {} : { units }), ...(usual === undefined ? {} : { usual }) };
 }
 
 /**
@@ -540,15 +635,19 @@ function targetOf(
             field.bounds,
             filled.base
           );
+    const usual = usualUnit(place, union, units);
+    const value = inUsualUnit(written, units, usual);
     return {
       at,
       key,
       kind: "number",
-      value: written,
+      value,
+      ...(value === written ? {} : { plain: written }),
       signed,
       ...extra,
       ...(bounded === undefined ? {} : { hints: bounded }),
-      ...(units === undefined ? {} : { units })
+      ...(units === undefined ? {} : { units }),
+      ...(usual === undefined ? {} : { usual })
     };
   }
   // A literal of any other kind, or a number where something else is declared, reads as it is.
@@ -582,6 +681,9 @@ function isPlainRun(index: TreeIndex, at: number): boolean {
 function declaredType(index: TreeIndex, at: number): string | undefined {
   const { tree } = index;
   const node = tree.nodes[at]!;
+  if (node.place !== undefined) {
+    return node.place.type;
+  }
   const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
   switch (owner?.role) {
     case "attribute": {
@@ -608,9 +710,12 @@ function declaredType(index: TreeIndex, at: number): string | undefined {
  * What the place of the whole value at `at` declares: its property, its `let`, or for an item, its
  * list's. It gives the bounds its type's constraint puts on the value and the units the type takes.
  */
-function placeOf(index: TreeIndex, at: number): SourceProperty | SourceDeclaration | undefined {
+function placeOf(index: TreeIndex, at: number): UnitsPlace | undefined {
   const { tree } = index;
   const node = tree.nodes[at]!;
+  if (node.place !== undefined) {
+    return node.place;
+  }
   const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
   switch (owner?.role) {
     case "attribute": {
@@ -631,7 +736,7 @@ function placeOf(index: TreeIndex, at: number): SourceProperty | SourceDeclarati
 
 /** `spelled` without its constraint and units: `float32 where in 0.0..=1.0 units { ms }` is `float32`. */
 function withoutConstraint(spelled: string): string {
-  return spelled.replace(/\s+(?:where|units)\s[\s\S]*$/, "");
+  return spelled.replace(/\s+(?:where|(?:optional\s+)?units)\s[\s\S]*$/, "");
 }
 
 /**
@@ -784,6 +889,8 @@ export interface UnwrittenProperty {
   readonly hints: EditorHints | undefined;
   /** The units its number may be written in. */
   readonly units: NumberUnits | undefined;
+  /** The unit its number needs when the reader gives none. */
+  readonly usual: string | undefined;
   readonly format: SourceValueFormat | undefined;
   /** Whether the element takes it as it is written: by position, only the property that comes next. */
   readonly addable: boolean;
@@ -868,13 +975,15 @@ export function unwrittenProperties(index: TreeIndex, at: number): UnwrittenProp
       const editor = editorOfType(index, property.type, format);
       const hints = visualizer?.editor ?? declared.editor;
       const { always, maybe } = spreadsSetting(index, at, property.name);
+      const units = editor?.kind === "number" ? numberUnits(index, declared.base, property.units, hints, property.bounds) : undefined;
       return {
         property,
         ...(always === undefined ? {} : { from: spreadLabel(index, always) }),
         ...(maybe.length === 0 ? {} : { maybeFrom: maybe.map((spread) => spreadLabel(index, spread)) }),
         editor,
         hints: editor?.kind === "number" ? boundedHints(hints, property.bounds, declared.base) : hints,
-        units: editor?.kind === "number" ? numberUnits(index, declared.base, property.units, hints, property.bounds) : undefined,
+        units,
+        usual: usualUnit(property, undefined, units),
         format,
         addable: takesNext(index, at, property)
       };

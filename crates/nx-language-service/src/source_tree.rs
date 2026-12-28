@@ -155,6 +155,11 @@ pub struct SourceNode {
     /// a case of another union, which `name` and `declaration` then say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implicit_case: Option<SourceImplicitCase>,
+    /// The number type with units that is expected of an attribute's value, or of the items of its
+    /// list, where no declaration that the tree refers to lists the property: at `env.radius.md`, in
+    /// an `env.Update` and in the braces of a `with`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<SourcePlace>,
     /// The text type of a typed body, as `markdown` in `<Note:markdown>`, on the element and on
     /// each run of its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -341,6 +346,9 @@ pub struct SourceDeclaration {
     /// The units an alias's or a value's numeric type declares, through aliases too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<SourceUnit>,
+    /// Present and `true` only where those units are optional, so that a plain number may be written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units_optional: Option<bool>,
     /// For a parameterless `let` this document declares, the key of the suggestions that fit its
     /// value; present only when the request asked for suggestions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -560,10 +568,30 @@ pub struct SourceProperty {
     /// The units the property's numeric type declares, or its item type's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<SourceUnit>,
+    /// Present and `true` only where those units are optional, so that a plain number may be written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units_optional: Option<bool>,
     /// The key of the suggestions that fit the property; present only when the request asked for
     /// suggestions and the type has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub suggestion_key: Option<String>,
+}
+
+/// The number type with units that a value is expected to have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcePlace {
+    /// The type spelled in NX.
+    #[serde(rename = "type")]
+    pub ty: String,
+    /// The bounds of the type's constraint, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<SourceBounds>,
+    /// The type's units.
+    pub units: Vec<SourceUnit>,
+    /// Present and `true` only where those units are optional, so that a plain number may be written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units_optional: Option<bool>,
 }
 
 /// The implicit case a plain value is read as.
@@ -848,6 +876,7 @@ impl<'a> TreeBuilder<'a> {
             suffix: None,
             factor: None,
             implicit_case: None,
+            place: None,
             text_type: None,
             ty: None,
             declaration: None,
@@ -871,8 +900,54 @@ impl<'a> TreeBuilder<'a> {
     ) -> usize {
         let index = self.push(role, node.span(), parent, segment);
         self.nodes[index].ty = self.type_at(node.span());
+        if self.is_unlisted_value(parent) {
+            self.nodes[index].place = self.unit_place(node.span());
+        }
         self.nodes[index].flags.extend_from_slice(flags);
         index
+    }
+
+    /// Whether an expression under `parent` is the value of an attribute that no declaration lists as
+    /// a property: one of an environment value, or in the braces of a `with`.
+    fn is_unlisted_value(&self, parent: Option<usize>) -> bool {
+        let Some(attribute) = parent
+            .map(|parent| &self.nodes[parent])
+            .filter(|node| node.role == SourceRole::Attribute)
+        else {
+            return false;
+        };
+        if (attribute.name.as_deref()).is_some_and(|name| name.contains('.')) {
+            return true;
+        }
+        let mut owner = attribute.parent;
+        while let Some(node) = owner.map(|owner| &self.nodes[owner as usize]) {
+            match node.role {
+                SourceRole::Condition | SourceRole::Match | SourceRole::MatchArm => {
+                    owner = node.parent;
+                }
+                SourceRole::Element => return node.declaration.is_none(),
+                _ => break,
+            }
+        }
+        true
+    }
+
+    /// The number type with units that the value written at exactly `span` is expected to have.
+    fn unit_place(&self, span: ByteTextRange) -> Option<SourcePlace> {
+        let analysis = self.analysis.as_ref()?;
+        let ty = analysis.unit_site(self.expr_at(span)?)?;
+        let units = ty.units();
+        Some(SourcePlace {
+            ty: ty.to_string(),
+            bounds: ty.constraint().map(|(_, interval)| source_bounds(interval)),
+            units: (units.iter())
+                .map(|unit| SourceUnit {
+                    name: unit.name.to_string(),
+                    factor: SourceNumber(unit.factor.to_f64()),
+                })
+                .collect(),
+            units_optional: (!units.is_required()).then_some(true),
+        })
     }
 
     /// Joins the segments into keys and returns the nodes and the table.
@@ -2533,6 +2608,7 @@ impl<'a> TreeBuilder<'a> {
             visualizer: None,
             bounds: None,
             units: Vec::new(),
+            units_optional: None,
             suggestion_key: None,
         });
 
@@ -2604,19 +2680,19 @@ impl<'a> TreeBuilder<'a> {
             Item::TypeAlias(alias) => {
                 entry.ty = Some(type_ref_display(&alias.ty));
                 entry.bounds = type_bounds(&workspace, module, &alias.ty, 0);
-                entry.units = match &alias.units {
-                    Some(units) => source_units(Some(units)),
-                    None => type_units(&workspace, module, &alias.ty),
-                };
+                let units = alias.units.as_ref();
+                let units = units.or_else(|| type_units(&workspace, module, &alias.ty));
+                entry.units = source_units(units);
+                entry.units_optional = units_optional(units);
             }
             Item::Value(value) => {
                 entry.bounds = value
                     .ty
                     .as_ref()
                     .and_then(|ty| type_bounds(&workspace, module, ty, 0));
-                entry.units = (value.ty.as_ref())
-                    .map(|ty| type_units(&workspace, module, ty))
-                    .unwrap_or_default();
+                let units = (value.ty.as_ref()).and_then(|ty| type_units(&workspace, module, ty));
+                entry.units = source_units(units);
+                entry.units_optional = units_optional(units);
                 entry.ty = match &value.ty {
                     Some(ty) => Some(type_ref_display(ty)),
                     None => workspace
@@ -3516,6 +3592,7 @@ fn property(
     if parts.content {
         flags.push(SourceFlag::Content);
     }
+    let units = type_units(workspace, module, parts.ty);
     SourceProperty {
         name: parts.name.to_string(),
         ty: type_ref_display(parts.ty),
@@ -3526,7 +3603,8 @@ fn property(
         position: None,
         flags,
         bounds: type_bounds(workspace, module, parts.ty, 0),
-        units: type_units(workspace, module, parts.ty),
+        units: source_units(units),
+        units_optional: units_optional(units),
         suggestion_key: None,
     }
 }
@@ -3540,15 +3618,19 @@ fn type_bounds(
     depth: usize,
 ) -> Option<SourceBounds> {
     let (_, interval) = type_interval(workspace, module, ty, depth)?;
+    Some(source_bounds(interval))
+}
+
+fn source_bounds(interval: nx_hir::ast::Interval) -> SourceBounds {
     let end = |end: Option<nx_hir::ast::IntervalEnd>| end.map(|end| SourceNumber(end.value.0));
     let exclusive =
         |end: Option<nx_hir::ast::IntervalEnd>| end.filter(|end| end.exclusive).map(|_| true);
-    Some(SourceBounds {
+    SourceBounds {
         min: end(interval.low),
         max: end(interval.high),
         min_exclusive: exclusive(interval.low),
         max_exclusive: exclusive(interval.high),
-    })
+    }
 }
 
 /// The field a plain value fills when `case`, of the union at `union`, is implicit, with the module
@@ -3591,13 +3673,17 @@ fn source_units(clause: Option<&nx_hir::UnitsClause>) -> Vec<SourceUnit> {
         .collect()
 }
 
+fn units_optional(clause: Option<&nx_hir::UnitsClause>) -> Option<bool> {
+    clause.filter(|clause| clause.optional).map(|_| true)
+}
+
 /// The units the numeric type `ty`, or a sequence or optional of one, declares, read in `module`
 /// through aliases: the nearest alias that declares some gives them.
-fn type_units(
-    workspace: &WorkspaceDeclarations,
-    module: &str,
-    ty: &nx_hir::ast::TypeRef,
-) -> Vec<SourceUnit> {
+fn type_units<'w>(
+    workspace: &'w WorkspaceDeclarations,
+    module: &'w str,
+    ty: &'w nx_hir::ast::TypeRef,
+) -> Option<&'w nx_hir::UnitsClause> {
     use nx_hir::ast::TypeRef;
     let (mut module, mut current) = (module, ty);
     for _ in 0..16 {
@@ -3607,20 +3693,19 @@ fn type_units(
         let TypeRef::Name(name) = current else {
             break;
         };
-        let alias = workspace
+        let origin = workspace
             .type_namespaces
             .get(module)
-            .and_then(|namespace| namespace.get(name.as_str()))
-            .and_then(|origin| Some((origin, item_at(workspace, origin)?)));
-        let Some((origin, Item::TypeAlias(alias))) = alias else {
+            .and_then(|namespace| namespace.get(name.as_str()))?;
+        let Item::TypeAlias(alias) = item_at(workspace, origin)? else {
             break;
         };
         if alias.units.is_some() {
-            return source_units(alias.units.as_ref());
+            return alias.units.as_ref();
         }
         (module, current) = (&origin.0, &alias.ty);
     }
-    Vec::new()
+    None
 }
 
 /// The base and the interval of a constrained `ty`, the item type's for a sequence or an

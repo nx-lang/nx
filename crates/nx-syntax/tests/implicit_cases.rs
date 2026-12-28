@@ -34,6 +34,11 @@ fn a_case_takes_the_modifier_before_its_name() {
         // A case that holds only inherited fields.
         ("type L extends Base = | implicit px units { px } | auto", vec![("px", true), ("auto", false)]),
         ("type L extends Base = | implicit px | auto", vec![("px", true), ("auto", false)]),
+        // Words that start a `units` clause.
+        ("type L = | implicit optional { value: float64 } | auto", vec![("optional", true), ("auto", false)]),
+        ("type L = | implicit units { value: float64 } | auto", vec![("units", true), ("auto", false)]),
+        ("type L = implicit units { value: float64 } units { px } | auto", vec![("units", true), ("auto", false)]),
+        ("type L = | implicit optional(value: float64) | implicit units(value: float64)", vec![("optional", true), ("units", true)]),
     ] {
         let expected: Vec<_> = expected.into_iter().map(|(n, i)| (n.to_string(), i)).collect();
         assert_eq!(cases(source), expected, "{source}");
@@ -46,6 +51,7 @@ fn implicit_stays_usable_as_a_name() {
         ("type Kind = implicit | explicit", vec![("implicit", false), ("explicit", false)]),
         ("type Kind = | explicit | implicit", vec![("explicit", false), ("implicit", false)]),
         ("type Kind = | implicit { value: int } | none", vec![("implicit", false), ("none", false)]),
+        ("type L extends Base = | implicit units { px  in=96 } | none", vec![("implicit", false), ("none", false)]),
         ("type Kind = | implicit implicit { value: int } | none", vec![("implicit", true), ("none", false)]),
         ("type A = { implicit: bool }\n\nlet implicit = 1\n\nlet f(implicit:int): int = { implicit }", vec![]),
         ("type A = implicit\n\nlet a: implicit = 1\n\nlet b: implicit.Update = { a }", vec![]),

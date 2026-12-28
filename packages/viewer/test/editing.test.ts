@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, describe, it, type TestContext } from "node:test";
 
 import { fixture, nxHost, treeOf, type Fixture } from "./fixtures.js";
-import { editOf, editTargets, isRemovable, unwrittenProperties } from "../src/edit.js";
+import { editOf, editTargets, exactlyInUnit, isRemovable, unwrittenProperties } from "../src/edit.js";
 import { cardOf } from "../src/card.js";
 import { offsetAtPoint, rangeProblem, sameValue } from "../src/editors.js";
 import { indexTree } from "../src/tree.js";
@@ -2413,6 +2413,200 @@ describe("numbers with a unit", () => {
     open.dispatchEvent(new window.Event("input", { bubbles: true }));
     element.tree = structuredClone(shown.tree);
     assert.equal(reads(element), "2.5|s");
+  });
+});
+
+describe("a unit the type needs", () => {
+  const source = `import "@nx/visualizer"
+
+type Spacing = float64 units { px }
+type Duration = float64 where >= 0.0 units { s=1000  ms }
+type Turn = float64 units { turn=360  grade=0.9 }
+type Opacity = float64 where in 0.0..=1.0 optional units { %=0.01 }
+type Hide = | never | implicit after { delay: Duration }
+type Len = | implicit part { value: Percentage } | percent { value: float64 } units { % }
+
+type Card = {
+  padding?: Spacing
+  delay?: Duration
+  opacity?: Opacity
+  rate?: Percentage
+  off?: Percentage
+  angle?: Turn
+  hide?: Hide
+  len?: Len
+  gap: Spacing = 0
+  wait: Duration = 1.5s
+}
+
+visualizer Card = <ElementVisualizer>
+  <PropertyVisualizer property=rate>
+    <ValueChoice value=0.5 label="Half" />
+  </PropertyVisualizer>
+  <PropertyVisualizer property=angle>
+    <ValueChoice value=90 label="Right" />
+    <ValueChoice value=100 label="Inexact" />
+  </PropertyVisualizer>
+</ElementVisualizer>
+
+let card = <Card />
+
+let plain = <Card padding=8 delay=250 rate=0.2 off=0 angle=100 hide=250 len=0.2 />
+`;
+
+  const shown = async (): Promise<NxViewerElement> =>
+    show(await treeOf([{ uri: "nx:///needed.nx", identity: "needed.nx", source }], { visualizers: { modules: [] } }));
+
+  function reads(element: NxViewerElement): string {
+    const open = field(element)!;
+    const unit = open.nextElementSibling as HTMLElement | null;
+    return `${open.textContent}|${unit?.className === "number-unit" && !unit.hidden ? unit.textContent : ""}`;
+  }
+
+  /** Opens the value `key`, or adds the property `name` of `card`, and types `entry`. */
+  async function typed(open: { key: string } | { name: string }, entry: string): Promise<{ opened: string; text?: string; problem?: string | null | undefined }> {
+    const element = await shown();
+    const { edits } = events(element);
+    if ("key" in open) {
+      rendered(element, `plain.value.${open.key}.value`).click();
+    } else {
+      add(element, "card.value", open.name);
+    }
+    const opened = reads(element);
+    enter(element, entry);
+    const edit = edits.at(-1)?.edit;
+    return edit !== undefined && "value" in edit && edit.value.kind === "number" ? { opened, text: edit.value.text } : { opened, problem: note(element) };
+  }
+
+  it("is beside the field of a property that isn't set", async () => {
+    assert.deepEqual(await typed({ name: "padding" }, "12"), { opened: "|px", text: "12px" });
+    assert.deepEqual(await typed({ name: "delay" }, "250"), { opened: "|ms", text: "250ms" }, "the unit worth 1, not the first");
+    assert.deepEqual(await typed({ name: "delay" }, "1.5s"), { opened: "|ms", text: "1.5s" });
+    assert.deepEqual(await typed({ name: "angle" }, "0.5"), { opened: "|turn", text: "0.5turn" }, "the first, where none is worth 1");
+    assert.deepEqual(await typed({ name: "gap" }, "4"), { opened: "0|px", text: "4px" });
+    assert.deepEqual(await typed({ name: "wait" }, "2"), { opened: "1.5|s", text: "2s" });
+    assert.deepEqual(await typed({ name: "opacity" }, "0.5"), { opened: "|", text: "0.5" }, "optional units aren't written");
+  });
+
+  it("is given to a plain number, which opens as the same value", async () => {
+    assert.deepEqual(await typed({ key: "padding" }, "9"), { opened: "8|px", text: "9px" });
+    assert.deepEqual(await typed({ key: "rate" }, "30"), { opened: "20|%", text: "30%" });
+    assert.deepEqual(await typed({ key: "off" }, "5"), { opened: "0|%", text: "5%" });
+    assert.deepEqual(await typed({ key: "hide" }, "300"), { opened: "250|ms", text: "300ms" });
+  });
+
+  it("is asked for where the number can't be written in it exactly", async () => {
+    assert.deepEqual(await typed({ key: "angle" }, "90"), { opened: "100|", problem: "Needs turn or grade" });
+    assert.deepEqual(await typed({ key: "angle" }, "0"), { opened: "100|", text: "0" });
+    assert.deepEqual(await typed({ key: "angle" }, "0.5turn"), { opened: "100|", text: "0.5turn" });
+  });
+
+  it("isn't given where it selects another case", async () => {
+    assert.deepEqual(await typed({ key: "len" }, "0.3"), { opened: "0.2|", text: "0.3" });
+  });
+
+  it("changes nothing until the value changes", async () => {
+    const element = await shown();
+    const { edits } = events(element);
+    rendered(element, "plain.value.rate.value").click();
+    press(field(element)!, "Enter");
+    assert.deepEqual(edits, []);
+    assert.match(rendered(element, "plain.value.rate.value").textContent ?? "", /0\.2/);
+  });
+
+  it("is taken back with the change when that is cancelled", async () => {
+    const element = await shown();
+    element.liveTypingDelay = 0;
+    const { edits } = events(element);
+    rendered(element, "plain.value.rate.value").click();
+    press(field(element)!, "ArrowUp");
+    press(field(element)!, "Escape");
+    const texts = edits.map(({ edit }) => (edit.kind === "setValue" && edit.value.kind === "number" ? edit.value.text : ""));
+    assert.equal(texts.at(-1), "0.2");
+  });
+
+  it("is written on a choice, which is left out where that isn't exact", async () => {
+    const element = await shown();
+    const { edits } = events(element);
+    add(element, "card.value", "rate");
+    press(field(element)!, "ArrowDown", { altKey: true });
+    const rows = choices(element);
+    assert.deepEqual(rows.map((row) => row.dataset["value"]), ["50%"]);
+    rows[0]!.click();
+    assert.deepEqual(edits.at(-1)?.edit, { kind: "addProperty", name: "rate", value: { kind: "number", text: "50%" } });
+    const other = await shown();
+    add(other, "card.value", "angle");
+    press(field(other)!, "ArrowDown", { altKey: true });
+    assert.deepEqual(choices(other).map((row) => row.dataset["value"]), ["0.25turn"]);
+  });
+});
+
+describe("a unit at a place its element doesn't declare", () => {
+  const source = `type Radius = float64 where in 0.0..=100.0 units { px }
+type Scale = { md: Radius = 4px }
+
+environment radius: Scale = <Scale />
+environment gap: Radius = 0
+
+type Card = { pad: Radius  inner: Scale  steps?: Radius+ }
+
+component <Box content?: object* /> = { content }
+
+let base = <Card pad=1px inner=<Scale md=2px /> />
+
+let box = <Box env.radius.md=8px />
+
+let plain = <Box env.radius.md=6 />
+
+let zero = <Box env.radius.md=0 />
+
+let provided() = {provide env.radius.md=7px { <Box /> }}
+
+let update = <env.Update radius.md=8px gap=3px />
+
+let changed = {base with { pad=8px  inner.md=8px  steps={8px 9px} }}
+`;
+
+  it("is known, with the type's bounds", async () => {
+    const { tree, text } = await treeOf([{ uri: "nx:///places.nx", identity: "places.nx", source }]);
+    const index = indexTree(tree, text);
+    const found = [...editTargets(index).values()].filter((target) => target.kind === "number" && !/^(?:Scale|gap|base)\b/.test(target.key));
+    for (const target of found) {
+      const { key, units, hints, usual } = target;
+      assert.deepEqual([...(units?.keys() ?? [])], ["px"], key);
+      assert.deepEqual([hints?.min, hints?.max, usual], [0, 100, "px"], key);
+    }
+    assert.deepEqual(
+      found.map((target) => target.value),
+      ["8px", "6px", "0px", "7px", "8px", "3px", "8px", "8px", "8px", "9px"]
+    );
+  });
+
+  it("is written with a new number", async () => {
+    for (const [value, opened] of [["box", "8|px"], ["plain", "6|px"], ["zero", "0|px"], ["update", "8|px"], ["changed", "8|px"]] as const) {
+      const { tree, text } = await treeOf([{ uri: "nx:///places.nx", identity: "places.nx", source }]);
+      const element = show({ tree, text });
+      const { edits } = events(element);
+      const { key } = [...editTargets(indexTree(tree, text)).values()].find((target) => target.key.startsWith(`${value}.`))!;
+      rendered(element, key).click();
+      const open = field(element)!;
+      assert.equal(`${open.textContent}|${open.nextElementSibling?.textContent}`, opened, value);
+      enter(element, "12");
+      assert.deepEqual(edits.at(-1)?.edit, { kind: "setValue", value: { kind: "number", text: "12px" } }, value);
+    }
+  });
+});
+
+describe("a number in another unit", () => {
+  it("is the same value, or isn't written", () => {
+    assert.equal(exactlyInUnit("0.2", 0.01), "20");
+    assert.equal(exactlyInUnit("-1.5e3", 1000), "-1.5");
+    assert.equal(exactlyInUnit("2.5e-1", 0.01), "25");
+    assert.equal(exactlyInUnit("0x10", 1000), "0.016");
+    assert.equal(exactlyInUnit("1", 360), undefined);
+    for (const text of ["1.0e999999999", "1.0e-999999999", "0e999999999", "-1e401"]) {
+      assert.equal(exactlyInUnit(text, 0.01), undefined, text);
+    }
   });
 });
 

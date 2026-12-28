@@ -2423,7 +2423,6 @@ impl LoweringContext {
                     ty = TypeRef::Constrained {
                         base: Box::new(ty),
                         pattern: lower_numeric_pattern(pattern),
-                        units: Vec::new(),
                     };
                 }
 
@@ -8486,8 +8485,8 @@ fn unsupported_term(node: SyntaxNode) -> PatternTerm {
 
 /// Reads the `units` clause of a type alias or a union case.
 ///
-/// <para>Validation has reported a name that cannot be a unit, a repeated one and a factor that is
-/// not a positive number; those are left out.</para>
+/// <para>Validation has reported a name that cannot be a unit, a repeated one, a factor that is not a
+/// positive number, and `optional` on a union case; those are left out.</para>
 fn lower_units(node: SyntaxNode) -> Option<UnitsClause> {
     let clause = node.child_by_field("units")?;
     let mut units: Vec<UnitDef> = Vec::new();
@@ -8516,7 +8515,9 @@ fn lower_units(node: SyntaxNode) -> Option<UnitsClause> {
             });
         }
     }
+    let on_alias = node.kind() == SyntaxKind::TYPE_DEFINITION;
     Some(UnitsClause {
+        optional: on_alias && clause.child_by_field("optional").is_some(),
         units,
         span: clause.span(),
     })

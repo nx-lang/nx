@@ -61,7 +61,7 @@ bare name may be a reference, the service SHALL refuse the value as `invalidValu
 
 When the target is a name or an element that is the whole value of an attribute or a `let` and the
 new value is not a name, the service SHALL write the value as at an unbraced place, dropping braces
-written around a name: `padding={env.space.md}` set to the number `12` SHALL read `padding=12`. A
+written around a name: `padding={env.space.md}` set to the number `12px` SHALL read `padding=12px`. A
 literal or case target SHALL keep its braces, as before. A name that breaks the rule above SHALL be
 refused as `invalidValue`.
 
@@ -116,23 +116,23 @@ checker as a hand edit would be.
 - **THEN** the attribute SHALL read `fill={standardPalette.red600}`
 
 #### Scenario: A literal replaces a name
-- **WHEN** a client sets the value of `padding={env.space.md}` to the number `12`
-- **THEN** the attribute SHALL read `padding=12`
+- **WHEN** a client sets the value of `padding={env.space.md}` to the number `12px`
+- **THEN** the attribute SHALL read `padding=12px`
 
 #### Scenario: A name replaces an element
 - **WHEN** a client sets the value of `fill=<Paint.color color=#2563eb />` to the name `blue`
 - **THEN** the attribute SHALL read `fill={blue}`
 
 #### Scenario: A name in a sequence and a `let`
-- **WHEN** a client sets the second item of `let gaps: Spacing+ = { 4 8 }` to the name `env.space.md`,
-  the value of `let gap: Spacing = 4` to the name `env.space.sm`, and the value of
+- **WHEN** a client sets the second item of `let gaps: Spacing+ = { 4px 8px }` to the name `env.space.md`,
+  the value of `let gap: Spacing = 4px` to the name `env.space.sm`, and the value of
   `let accent: Color = #2563eb` to the name `blue`
-- **THEN** they SHALL read `let gaps: Spacing+ = { 4 env.space.md }`,
+- **THEN** they SHALL read `let gaps: Spacing+ = { 4px env.space.md }`,
   `let gap: Spacing = {env.space.sm}` and `let accent: Color = {blue}`
 
 #### Scenario: A literal replaces a name at a `let`
-- **WHEN** a client sets the value of `let gap: Spacing = {env.space.sm}` to the number `4`
-- **THEN** it SHALL read `let gap: Spacing = 4`
+- **WHEN** a client sets the value of `let gap: Spacing = {env.space.sm}` to the number `4px`
+- **THEN** it SHALL read `let gap: Spacing = 4px`
 
 #### Scenario: A hex color bound to a token
 - **WHEN** a client sets the value of `background=#ffffff` to the name `env.color.surface`

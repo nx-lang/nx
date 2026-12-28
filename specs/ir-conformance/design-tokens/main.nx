@@ -81,7 +81,7 @@ let durationOrdered(): boolean = {
 }
 
 /// A text role follows the font scale it is built from.
-let textFollowsFont() = { provide env.font.size.md=20 { env.text.body.size } }
+let textFollowsFont() = { provide env.font.size.md=20px { env.text.body.size } }
 
 /// A component token follows the core role it reads.
 let componentFollowsCore() = { provide env.color.accent=#15803d { env.button.fill } }

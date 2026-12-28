@@ -86,6 +86,15 @@ describe('NX unit literals', function () {
     );
   });
 
+  it('scopes `optional` only before a clause', function () {
+    const line = 'type Opacity = float64 where in 0.0..=1.0 optional units { %=0.01 }';
+    expect(scopes(line, 'optional')).to.include('storage.modifier.optional.nx');
+    expect(scopes(line, 'units')).to.include('keyword.other.units.nx');
+    for (const other of ['type Field = { optional: boolean }', 'type A = | optional | none', 'let optional = 3']) {
+      expect(scopes(other, 'optional')).to.not.include('storage.modifier.optional.nx');
+    }
+  });
+
   it('keeps `units` a name elsewhere', function () {
     for (const line of [
       'type Order = { units: int }',

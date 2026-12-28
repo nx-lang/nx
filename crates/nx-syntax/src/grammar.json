@@ -716,6 +716,22 @@
       "type": "SEQ",
       "members": [
         {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "FIELD",
+              "name": "optional",
+              "content": {
+                "type": "SYMBOL",
+                "name": "optional_modifier"
+              }
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
           "type": "STRING",
           "value": "units"
         },
@@ -735,6 +751,10 @@
           "value": "}"
         }
       ]
+    },
+    "optional_modifier": {
+      "type": "STRING",
+      "value": "optional"
     },
     "unit_definition": {
       "type": "SEQ",
@@ -941,27 +961,41 @@
       "type": "STRING",
       "value": "implicit"
     },
-    "_union_case_name_and_body": {
+    "_case_name": {
       "type": "CHOICE",
       "members": [
+        {
+          "type": "FIELD",
+          "name": "name",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "SYMBOL",
+                "name": "identifier"
+              },
+              {
+                "type": "ALIAS",
+                "content": {
+                  "type": "STRING",
+                  "value": "implicit"
+                },
+                "named": true,
+                "value": "identifier"
+              }
+            ]
+          }
+        },
         {
           "type": "SEQ",
           "members": [
             {
-              "type": "CHOICE",
-              "members": [
-                {
-                  "type": "FIELD",
-                  "name": "implicit",
-                  "content": {
-                    "type": "SYMBOL",
-                    "name": "implicit_modifier"
-                  }
-                },
-                {
-                  "type": "BLANK"
-                }
-              ]
+              "type": "FIELD",
+              "name": "implicit",
+              "content": {
+                "type": "SYMBOL",
+                "name": "implicit_modifier"
+              }
             },
             {
               "type": "FIELD",
@@ -981,9 +1015,41 @@
                     },
                     "named": true,
                     "value": "identifier"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "STRING",
+                      "value": "optional"
+                    },
+                    "named": true,
+                    "value": "identifier"
+                  },
+                  {
+                    "type": "ALIAS",
+                    "content": {
+                      "type": "STRING",
+                      "value": "units"
+                    },
+                    "named": true,
+                    "value": "identifier"
                   }
                 ]
               }
+            }
+          ]
+        }
+      ]
+    },
+    "_union_case_name_and_body": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SEQ",
+          "members": [
+            {
+              "type": "SYMBOL",
+              "name": "_case_name"
             },
             {
               "type": "CHOICE",
@@ -1025,42 +1091,8 @@
       "type": "SEQ",
       "members": [
         {
-          "type": "CHOICE",
-          "members": [
-            {
-              "type": "FIELD",
-              "name": "implicit",
-              "content": {
-                "type": "SYMBOL",
-                "name": "implicit_modifier"
-              }
-            },
-            {
-              "type": "BLANK"
-            }
-          ]
-        },
-        {
-          "type": "FIELD",
-          "name": "name",
-          "content": {
-            "type": "CHOICE",
-            "members": [
-              {
-                "type": "SYMBOL",
-                "name": "identifier"
-              },
-              {
-                "type": "ALIAS",
-                "content": {
-                  "type": "STRING",
-                  "value": "implicit"
-                },
-                "named": true,
-                "value": "identifier"
-              }
-            ]
-          }
+          "type": "SYMBOL",
+          "name": "_case_name"
         },
         {
           "type": "SYMBOL",
@@ -6759,7 +6791,16 @@
       "qualified_markup_name"
     ],
     [
-      "_union_case_name_and_body",
+      "_case_name",
+      "qualified_name"
+    ],
+    [
+      "_case_name",
+      "implicit_modifier"
+    ],
+    [
+      "_case_name",
+      "implicit_modifier",
       "qualified_name"
     ],
     [

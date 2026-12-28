@@ -33,10 +33,11 @@ mod with;
 pub use source_edit::{SourceEdit, SourceEditAnswer, SourceEditRefusal, SourceEditValue, TextEdit};
 pub use source_tree::{
     SourceBounds, SourceCase, SourceCaseVisualizer, SourceChoice, SourceDeclaration,
-    SourceDeclarationKind, SourceEditorHints, SourceFlag, SourceNode, SourceNumber, SourcePreview,
-    SourcePreviewKind, SourcePreviewVisualizer, SourceProperty, SourcePropertyVisualizer,
-    SourceRole, SourceSuggestion, SourceSuggestionGroup, SourceSuggestionGroupKind, SourceTree,
-    SourceTreeOptions, SourceTreeVisualizers, SourceUnit, SourceVisualizer,
+    SourceDeclarationKind, SourceEditorHints, SourceFlag, SourceNode, SourceNumber, SourcePlace,
+    SourcePreview, SourcePreviewKind, SourcePreviewVisualizer, SourceProperty,
+    SourcePropertyVisualizer, SourceRole, SourceSuggestion, SourceSuggestionGroup,
+    SourceSuggestionGroupKind, SourceTree, SourceTreeOptions, SourceTreeVisualizers, SourceUnit,
+    SourceVisualizer,
 };
 
 use nx_hir::{
@@ -2420,6 +2421,11 @@ impl ModuleAnalysis {
         self.artifact().unit_literals.get(&id)
     }
 
+    /// The number type expected of the value lowered as `id`, where one with units is.
+    fn unit_site(&self, id: nx_hir::ExprId) -> Option<&nx_types::Type> {
+        self.artifact().unit_sites.get(&id)
+    }
+
     /// The implicit case the value lowered as `id` is read as.
     fn implicit_case(&self, id: nx_hir::ExprId) -> Option<&nx_types::ImplicitCase> {
         self.artifact().implicit_cases.get(&id)
@@ -3754,7 +3760,7 @@ mod tests {
     fn hover_shows_what_a_unit_means() {
         const TYPES: &str = "type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }\n\
                              type Angle = float64 units { deg  turn=360 }\n\
-                             type Percent = float64 units { %=1 }\n\
+                             type Percent = float64 optional units { %=1 }\n\
                              type Length = | auto | px { value: float64 } units { px  in=96 } | percent { value: float64 } units { % }\n\
                              type Fade = { time: Duration  turn: Angle = 0  width: Length = auto }\n";
         for (source, expected) in [
@@ -3780,7 +3786,7 @@ mod tests {
             ),
             (
                 "let p: Per⟨cursor⟩cent = 0",
-                "type Percent = float64 units { %=1 }",
+                "type Percent = float64 optional units { %=1 }",
             ),
             (
                 "let l: Len⟨cursor⟩gth = auto",

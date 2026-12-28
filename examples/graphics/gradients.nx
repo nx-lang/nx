@@ -53,13 +53,13 @@ export let root() =
       innerRadius=17
       pointCount=5
       fill={sunset()}
-      stroke=<Stroke paint=#ffffff width=2 />
+      stroke=<Stroke paint=#ffffff width=2px />
     />
     <Text
       x=15
       y=140
       fontFamily="Fixture"
-      fontSize=18
+      fontSize=18px
       fill=#ffffff
     >Gradient paints</Text>
     <Path
@@ -80,7 +80,7 @@ export let root() =
             (1, #a78bfa)
           }
         />
-        width=2
+        width=2px
       />
     />
   </Drawing>

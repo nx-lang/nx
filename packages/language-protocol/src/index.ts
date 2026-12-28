@@ -459,6 +459,12 @@ export interface SourceNode {
    * suffix is read at the case's field, so `declaration` may name another union, that of the field.
    */
   implicitCase?: SourceImplicitCase;
+  /**
+   * The number type with units that is expected of an attribute's value, or of the items of its list,
+   * where no declaration that the tree refers to lists the property: at `env.radius.md`, in an
+   * `env.Update` and in the braces of a `with`.
+   */
+  place?: SourcePlace;
   /** A statically known canonical color, formatted for a host swatch. */
   color?: string;
   /** Validation failure for a statically recognized color constructor. */
@@ -521,6 +527,8 @@ export interface SourceProperty {
    * The units of the property's type, or of its items', declared directly or through aliases.
    */
   units?: SourceUnit[];
+  /** Present and `true` only where those units are optional, so that a plain number may be written. */
+  unitsOptional?: true;
   /**
    * The key of the suggestions that fit the property; present only when the request asked for
    * `suggestions` and the property's type has one.
@@ -561,6 +569,17 @@ export interface SourceCase {
   positional?: true;
 }
 
+/** The number type with units that a value is expected to have. */
+export interface SourcePlace {
+  /** The type spelled in NX. */
+  type: string;
+  /** The bounds of the type's constraint, when it has one. */
+  bounds?: SourceBounds;
+  units: SourceUnit[];
+  /** Present and `true` only where those units are optional, so that a plain number may be written. */
+  unitsOptional?: true;
+}
+
 /** The implicit case a plain value is read as. */
 export interface SourceImplicitCase {
   /** The case's name. */
@@ -597,6 +616,8 @@ export interface SourceDeclaration {
   bounds?: SourceBounds;
   /** The units of an alias or of a value's type, declared directly or through aliases. */
   units?: SourceUnit[];
+  /** Present and `true` only where those units are optional, so that a plain number may be written. */
+  unitsOptional?: true;
   /**
    * How a viewer presents the declaration, resolved from every visualizer declaration that applies
    * to it; present only when the request asked for `visualizers`.

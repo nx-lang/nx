@@ -2476,13 +2476,16 @@ wide-gamut color, and the playground and Visual tools around them.
 `add-unit-literals` gave numbers a suffix, `50%`, `12px`, `1.5s`, that the type of the site gives a
 meaning to. Left for later:
 
-- A warning like `Percentage`'s, `percentage-without-unit`, for other types whose plain numbers are easy to
-  misread, declared in their `units`.
+- Plain numbers in calculations and comparisons, `{gap + 4}` or `{elapsed > 250}`, and ones read by name,
+  `let short = 250` then `duration={short}`. `require-units` checks only a number that is itself the value.
+  Checking the rest would take units that are part of the type.
 - A visualizer for a type built on another alias, such as `type Progress = Percentage where in 0.0..=1.0`.
   It is refused today, since the alias's target is not a primitive type.
 - `units` on a type written in place, `opacity: float64 units { %=0.01 }`.
 - Suffixes in `where` bounds and match patterns, `where in 0%..=100%`.
-- Printing evaluated values with suffixes, and completing suffixes in the editor.
+- Printing evaluated values with suffixes. `nxlang run` prints `duration=250`, which is an error where it is
+  pasted. The printer would need the types of the libraries a file imports, which it doesn't have.
+- Completing suffixes in the editor.
 - Textual JSON forms such as `"50%"` (NXE18 in `docs/drawn-ui-proposal-nx-enhancements.md`).
 - A constrained type as a type argument, so that a range can be `<Range T=Duration/>`. Units alone are
   already accepted there.
@@ -2587,3 +2590,17 @@ and `provide` declarations are not items. Its types are checked.
 - **Props that no caller writes.** `...props` reads each of a base's props for each element, most of them at
   their defaults. The risks in the change's design have what that costs.
 - **`T.Props` in host types.** `typegen` emits none, so a host can't build a shared look in its own language.
+
+## Editor Hints At Overrides
+
+Visual edits a number at `env.radius.md=8px`, in an `env.Update` and in `{base with { … }}` with its type's units
+and bounds, but without the hints (`step`, `min`, `max`, choices) that a `visualizer` gives the type's alias. The source
+tree describes such a place with the checker's type, which no longer has the alias's name. Naming the alias
+there would give the hints, and design tokens of that type could be offered in these places too.
+
+## Integers A Type Can't Hold, In A Branch
+
+`let x: float64 = 9007199254740993` is an error, since a `float64` can't hold that integer exactly. In a branch or a
+fallback, `{if big { 9007199254740993 } else { 1.0 }}` or `{b ?? 9007199254740993}`, it is rounded without a word. At a
+type with units, where a number without its unit is an error, such an integer has neither error (review RF20 of
+`require-units`).

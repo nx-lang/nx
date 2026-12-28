@@ -1221,19 +1221,22 @@ fn design_library_is_free_of_diagnostics_and_linked_only_when_imported() {
 #[test]
 fn design_value_types_check_their_constraints() {
     for (declaration, valid) in [
-        ("let x: Spacing = 12", true),
-        ("let x: Spacing = 0.5", true),
-        ("let x: Spacing = -1.0", false),
-        ("let x: Radius = -2.0", false),
-        ("let x: BorderWidth = -1.0", false),
+        ("let x: Spacing = 12px", true),
+        ("let x: Spacing = 0.5px", true),
+        ("let x: Spacing = 0", true),
+        ("let x: Spacing = 12", false),
+        ("let x: Spacing = -1.0px", false),
+        ("let x: Radius = -2.0px", false),
+        ("let x: BorderWidth = -1.0px", false),
         ("let x: FontSize = 0.0", false),
         ("let x: LineHeight = 0.0", false),
         ("let x: FontWeight = 400", true),
         ("let x: FontWeight = 0", false),
         ("let x: FontWeight = 1001", false),
         ("let x: Opacity = 1.0", true),
+        ("let x: LineHeight = 1.5", true),
         ("let x: Opacity = 1.5", false),
-        ("let x: Duration = -5.0", false),
+        ("let x: Duration = -5.0ms", false),
         ("let x: Easing = <Easing x1=0.4 y1=0 x2=0.2 y2=1 />", true),
         ("let x: Easing = <Easing x1=1.4 y1=0 x2=0.2 y2=1 />", false),
     ] {
@@ -1253,7 +1256,7 @@ fn design_value_types_are_transparent_aliases() {
 
 let pad(value: Spacing): float64 = { value * 2.0 }
 let plain: float64 = 3.0
-let root() = { pad(plain) + pad(12) }
+let root() = { pad(plain) + pad(12px) }
 "#;
     let diagnostics = errors(&[("main.nx", source)], &ProgramBuildContext::empty());
     assert!(diagnostics.is_empty(), "{diagnostics:#?}");

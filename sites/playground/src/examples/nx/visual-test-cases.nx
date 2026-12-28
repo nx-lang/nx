@@ -291,7 +291,7 @@ let choices: Choice+ = {
 // menu to write its value instead. Border is a plain number: its hexagon binds it to a token.
 // Radius is unset: choose it from the tile's +1, and its hexagon adds it as a token.
 component <Tile
-  padding: design.Spacing = 16
+  padding: design.Spacing = 16px
   fill: design.Color = #ffffff
   border: design.BorderWidth = 0
   radius: design.Radius = 0
@@ -299,7 +299,7 @@ component <Tile
   <div />
 }
 
-let tiles = <Tile padding={env.space.md} fill={env.color.surface} border=1 />
+let tiles = <Tile padding={env.space.md} fill={env.color.surface} border=1px />
 
 let root(): Menu = {
   // No visualizer: the box icon, and folded (its chevron, or Left) it counts its children

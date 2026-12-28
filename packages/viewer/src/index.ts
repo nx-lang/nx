@@ -20,8 +20,10 @@ import {
   isRequired,
   editorOfType,
   implicitType,
+  inUsualUnit,
   removalOf,
   runProblem,
+  unitsInPlaceOf,
   unsetProperties,
   unwrittenProperties,
   writtenNumber,
@@ -2559,7 +2561,9 @@ export class NxViewerElement extends ElementBase {
     this.#live = undefined;
     clearTimeout(live.timer);
     if (live.last !== undefined) {
-      this.#fire(NX_EDIT_EVENT, { key: live.key, edit: editOf(live.target, live.from) });
+      // A plain number that opened in its unit goes back to what the source wrote.
+      const from = live.from === live.target.value ? (live.target.plain ?? live.from) : live.from;
+      this.#fire(NX_EDIT_EVENT, { key: live.key, edit: editOf(live.target, from) });
     }
   }
 
@@ -2804,9 +2808,12 @@ export class NxViewerElement extends ElementBase {
     field.setAttribute("aria-label", this.#labelOf(target));
     field.spellcheck = target.kind === "run";
     // A number's suffix stays beside its field: the entry's own, or, for an entry with none, as one half
-    // typed, the current value's.
+    // typed, the current value's, or where there is no value yet, the one its place needs.
+    const current = this.#currentOf(target).trim();
     const suffix =
-      target.kind === "number" ? writtenNumber(text.trim())?.suffix || writtenNumber(this.#currentOf(target).trim())?.suffix : undefined;
+      target.kind === "number"
+        ? writtenNumber(text.trim())?.suffix || (current === "" ? target.usual : writtenNumber(current)?.suffix)
+        : undefined;
     const unit = suffix === undefined || suffix === "" ? undefined : document.createElement("span");
     if (unit !== undefined) {
       unit.className = "number-unit";
@@ -3917,7 +3924,7 @@ export class NxViewerElement extends ElementBase {
     if (target.kind !== "number" && target.kind !== "text" && target.kind !== "color") {
       return;
     }
-    const choices = choicesOf(target.hints, target.kind, target.units, writtenNumber(this.#currentOf(target))?.suffix);
+    const choices = choicesOf(target.hints, target.kind, target.units, writtenNumber(this.#currentOf(target))?.suffix || target.usual);
     if (choices.length === 0) {
       return;
     }
@@ -4277,7 +4284,7 @@ export class NxViewerElement extends ElementBase {
 
   /** Whether `target` offers choices its editor lists. */
   #hasChoices(target: EditTarget): boolean {
-    return (target.kind === "number" || target.kind === "text") && choicesOf(target.hints, target.kind).length > 0;
+    return (target.kind === "number" || target.kind === "text") && choicesOf(target.hints, target.kind, target.units, target.usual).length > 0;
   }
 
   /**
@@ -4575,7 +4582,7 @@ export class NxViewerElement extends ElementBase {
   /** Fills the empty field of a property the element at `at`, with `key`, does not write. */
   #fillDimmed(index: TreeIndex, at: number, key: string, field: HTMLElement, entry: UnwrittenProperty): void {
     const document = this.ownerDocument;
-    const { property, editor, hints, units } = entry;
+    const { property, editor, hints, units, usual } = entry;
     const attributeKey = `${key}.${property.name}`;
     const valueKey = `${attributeKey}.value`;
     field.tabIndex = -1;
@@ -4598,7 +4605,7 @@ export class NxViewerElement extends ElementBase {
         value.classList.add("prose-placeholder");
       }
     }
-    const start = defaultValue(property.default, editor);
+    const start = editor?.kind === "number" ? inUsualUnit(defaultValue(property.default, editor), units, usual) : defaultValue(property.default, editor);
     value.append(...defaultShown(document, property.default, editor, entry.format));
     cell.append(value);
     if (editor !== undefined && this.#editable && entry.addable) {
@@ -4612,6 +4619,7 @@ export class NxViewerElement extends ElementBase {
         signed: true,
         ...(hints === undefined ? {} : { hints }),
         ...(units === undefined ? {} : { units }),
+        ...(usual === undefined ? {} : { usual }),
         property: { element: key, name: property.name },
         adding: true
       };
@@ -4827,7 +4835,7 @@ export class NxViewerElement extends ElementBase {
       const choices = (
         editor?.kind === "case"
           ? (editor.cases ?? []).map((candidate) => candidate.name)
-          : choicesOf(hints, editor?.kind ?? "text").map((choice) => choice.label ?? choice.value)
+          : choicesOf(hints, editor?.kind ?? "text", entry.units, entry.usual).map((choice) => choice.label ?? choice.value)
       ).join(" \u00b7 ");
       // Beside the name, what applies when it is left out, or else what it takes.
       const fallback = defaultShown(document, property.default, editor, entry.format);
@@ -5925,8 +5933,14 @@ export class NxViewerElement extends ElementBase {
     }
     const editor = editorOfType(index, place.type, undefined);
     switch (preview.kind) {
-      case "number":
-        return field !== undefined || editor?.kind === "number" ? { target: { ...base, kind: "number", value: preview.value }, value: preview.value } : undefined;
+      case "number": {
+        if (field === undefined && editor?.kind !== "number") {
+          return undefined;
+        }
+        const taken = unitsInPlaceOf(index, place.value, place.type, place.from);
+        const value = inUsualUnit(preview.value, taken.units, taken.usual);
+        return { target: { ...base, ...taken, kind: "number", value }, value };
+      }
       case "string":
         return field !== undefined || editor?.kind === "text" ? { target: { ...base, kind: "text", value: preview.value }, value: JSON.stringify(preview.value) } : undefined;
       case "boolean":

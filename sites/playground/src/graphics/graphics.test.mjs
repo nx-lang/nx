@@ -433,7 +433,7 @@ test("Canvas fades with equal effective RGB avoid redundant sub-stops", async ()
 
 test("large text rejects gradients that collapse under Canvas font normalization", async () => {
   const result=await prepareDrawing(host,complete(
-    '<g.Text fontFamily="Fixture" fontSize=2000 fill=<g.Paint.linearGradient x1=0 y1=0 x2=0.00005 y2=0 stops={<g.GradientStop offset=0 color=#ff0000/><g.GradientStop offset=1 color=#0000ff/>}/>>Gradient</g.Text>'
+    '<g.Text fontFamily="Fixture" fontSize=2000px fill=<g.Paint.linearGradient x1=0 y1=0 x2=0.00005 y2=0 stops={<g.GradientStop offset=0 color=#ff0000/><g.GradientStop offset=1 color=#0000ff/>}/>>Gradient</g.Text>'
   ),measure);
   assert.equal(result.scene,null);
   assert.ok(result.diagnostics.some(d=>/gradient|backend|precision/i.test(d.message)));
@@ -441,7 +441,7 @@ test("large text rejects gradients that collapse under Canvas font normalization
 
 test("text origin compensation cannot collapse distinct gradient endpoints", async () => {
   const result = await prepareDrawing(host, complete(
-    '<g.Text x=-1500 fontFamily="Fixture" fontSize=100 fill=<g.Paint.linearGradient x1=0 y1=0 x2=0.000032 y2=0 stops={<g.GradientStop offset=0 color=#ff0000/><g.GradientStop offset=1 color=#0000ff/>}/>>' + "Gradient".repeat(40) + '</g.Text>'
+    '<g.Text x=-1500 fontFamily="Fixture" fontSize=100px fill=<g.Paint.linearGradient x1=0 y1=0 x2=0.000032 y2=0 stops={<g.GradientStop offset=0 color=#ff0000/><g.GradientStop offset=1 color=#0000ff/>}/>>' + "Gradient".repeat(40) + '</g.Text>'
   ), measure);
   assert.equal(result.scene, null);
   assert.ok(result.diagnostics.some(d => /gradient span/.test(d.message)));

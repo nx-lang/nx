@@ -30,7 +30,8 @@ in SVG order: those two map local (1,0) to (12,0). `matrix` takes its six values
 `<g.Transform.matrix a=1 … />`.
 Closed shapes and Text default to black; Line and Polyline default to no fill. This Polyline default
 differs from SVG. Colors are the shared [`@nx/color`](/reference/libraries/color) `Color`, in any of its spaces; write hex literals such as `color=#2563eb`. Preparation maps each paint color and gradient stop into sRGB, so a Display P3 or Oklch color draws as an sRGB screen shows it. Rectangle's omitted ry uses rx; corner radii clamp
-to half the corresponding dimension. Clip paths are path-data strings in the node's local space.
+to half the corresponding dimension. A stroke's `width`, `fontSize`, `rx` and `ry` have `@nx/design`'s types, so
+they are written with `px`: `rx=8px`. Coordinates and other sizes are plain numbers. Clip paths are path-data strings in the node's local space.
 
 Text is a shaped single-line run at an alphabetic baseline, with an explicit supplied font family,
 positive fontSize (default 16), exact host fontWeight/fontStyle selection (default 400/normal),

@@ -7,7 +7,7 @@
 //! place took is reported once checking is done.</para>
 
 use super::{ContextualResolution, InferenceContext, UnionEntry, UnitSite};
-use crate::ty::{Type, UnionType};
+use crate::ty::{DeclaringOrigin, Type};
 use nx_hir::ast;
 use nx_hir::{ExprId, Name, PreparedNamespace, ValuelessName, ValuelessNameKind};
 use rustc_hash::FxHashMap;
@@ -190,7 +190,7 @@ impl InferenceContext<'_> {
         let shown = self.display_union_name(union);
         let fix = match property {
             Some(property) => format!("for the case, write `{property}={name}`"),
-            None => match self.visible_union_name(union) {
+            None => match self.visible_union_name(union.origin()) {
                 Some(visible) => format!("for the case, write `{visible}.{name}`"),
                 None => format!(
                     "'{shown}' has a case '{name}' too, which this file can name after importing \
@@ -254,12 +254,12 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// A name that this file has for `union`.
-    pub(super) fn visible_union_name(&self, union: &UnionType) -> Option<Name> {
-        let origin = union.origin()?;
+    /// The shortest name that this file has for the union declared at `origin`, aliases aside.
+    pub(super) fn visible_union_name(&self, origin: Option<&DeclaringOrigin>) -> Option<Name> {
+        let origin = origin?;
         self.module
             .bindings(PreparedNamespace::Type)
-            .find(|binding| {
+            .filter(|binding| {
                 self.module
                     .resolve_prepared_item(binding)
                     .is_some_and(|resolved| {
@@ -268,5 +268,6 @@ impl InferenceContext<'_> {
                     })
             })
             .map(|binding| binding.visible_name.clone())
+            .min_by_key(|name| (name.as_str().len(), name.to_string()))
     }
 }

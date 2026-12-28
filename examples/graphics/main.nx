@@ -1,6 +1,6 @@
 import "@nx/graphics" as g
 let blue:g.Paint = #2563eb
-let outline:g.Stroke = <g.Stroke paint=#0f172a width=2/>
+let outline:g.Stroke = <g.Stroke paint=#0f172a width=2px/>
 let root() = <g.Drawing viewBox=(0, 0, 400, 240) background=#ffffff>
   <g.RegularPolygon cx=55 cy=55 radius=35 pointCount=6 fill={blue}/>
   <g.Star cx=150 cy=55 outerRadius=36 innerRadius=17 pointCount=5 rotation=-90 fill={blue}/>
@@ -11,5 +11,5 @@ let root() = <g.Drawing viewBox=(0, 0, 400, 240) background=#ffffff>
     <g.Rectangle x=140 y=130 width=60 height=60 fill={blue}/>
     <g.Circle cx=200 cy=160 r=30 fill={blue}/>
   </g.Group>
-  <g.Text x=250 y=165 fontFamily="Fixture" fontSize=18>NX graphics</g.Text>
+  <g.Text x=250 y=165 fontFamily="Fixture" fontSize=18px>NX graphics</g.Text>
 </g.Drawing>

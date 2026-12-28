@@ -19,9 +19,12 @@ pub struct UnitDef {
 
 /// The suffixes a numeric alias or a union case takes.
 ///
-/// Example: `units { px  in=96 }`
+/// Example: `units { px  in=96 }`, or `optional units { %=0.01 }`
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct UnitsClause {
+    /// Whether a plain number may be written without one of the units. A union case never says so:
+    /// there `implicit` decides.
+    pub optional: bool,
     /// The units in source order. Parsing has already reported an empty clause and a repeated name.
     pub units: Vec<UnitDef>,
     /// Source span
@@ -36,6 +39,10 @@ impl UnitsClause {
             "1" if !on_alias || unit.name.as_str() != "%" => unit.name.to_string(),
             factor => format!("{}={factor}", unit.name),
         });
-        format!("units {{ {} }}", units.collect::<Vec<_>>().join("  "))
+        let optional = if self.optional { "optional " } else { "" };
+        format!(
+            "{optional}units {{ {} }}",
+            units.collect::<Vec<_>>().join("  ")
+        )
     }
 }

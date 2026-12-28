@@ -115,7 +115,7 @@ fn a_plain_value_is_the_case_it_stands_for() {
     }
     let hide = |value: &str| format!("{NAMES}let root(): Hide = {{ {value} }}");
     assert_same_program(&hide("1.5s"), &hide("<Hide.after delay=1.5s />"));
-    assert_same_program(&hide("250"), &hide("<Hide.after delay=250 />"));
+    assert_same_program(&hide("250ms"), &hide("<Hide.after delay=250ms />"));
 }
 
 #[test]

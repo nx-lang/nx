@@ -125,7 +125,7 @@ Graphics SHALL identify the shared-color, gradient paint, and shared-geometry co
 ### Requirement: Gradient paints are ordinary reusable NX values
 Paint SHALL expose color for a uniform canonical Color, linearGradient with explicit float64 x1/y1/x2/y2 and
 stops, and radialGradient with explicit float64 cx/cy/radius and stops. Each GradientStop SHALL have a float64
-offset, whose type declares `units { %=0.01 }`, and canonical Color, and SHALL be positional, as
+offset, whose type declares `optional units { %=0.01 }`, and canonical Color, and SHALL be positional, as
 `positional-records` defines, in that order.
 Coordinates SHALL be element-local user units. Gradients SHALL be accepted in geometric fills, strokes, text
 fills, Drawing backgrounds and helper Paint parameters through ordinary typed values and calls. They SHALL
@@ -276,13 +276,13 @@ every `opacity` property and parameter as `Opacity`, which also gives the two in
 import `@nx/design` under an alias, `import "@nx/design" as design`, writing `design.BorderWidth`
 and the rest, so that none of `@nx/design`'s names joins its own, and SHALL stay free of
 diagnostics. `Text.fontWeight` and the geometric radii of circles, ellipses,
-regular polygons and stars SHALL keep their `float64` types. Since the aliases are transparent, every
-program that type checks against the library today SHALL still type check, and evaluate and render
-the same.
+regular polygons and stars SHALL keep their `float64` types. A number written at a stroke's `width`, `fontSize`, `rx` or `ry` SHALL need `px`, as
+the design types say, where a `px` is one local unit of the drawing.
 
-#### Scenario: A plain number still fits
-- **WHEN** a drawing writes a `Stroke` with `width=2` and a `Text` with `fontSize=18` and `opacity=0.5`
-- **THEN** analysis SHALL accept it, and the drawing SHALL render as before
+#### Scenario: Numbers at the design types
+- **WHEN** a drawing writes a `Stroke` with `width=2px` and a `Text` with `fontSize=18px` and `opacity=0.5`
+- **THEN** analysis SHALL accept it, and the drawing SHALL render as one with the numbers 2, 18 and 0.5
+- **AND** `width=2` SHALL be a `missing-unit` error, while `<Circle cx=10 cy=10 r=5 />` SHALL be accepted
 
 #### Scenario: A stroke width takes border-width tokens
 - **WHEN** a program that imports `@nx/graphics` and `@nx/design` asks for the source tree with

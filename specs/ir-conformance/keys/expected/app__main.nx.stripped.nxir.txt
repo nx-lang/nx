@@ -1,6 +1,6 @@
 module app/main.nx fingerprint 12362303911217318582
 links shared/model.nx version "" fingerprint 1851090977863044608
-links @nx/prelude.nx version "1" fingerprint 11308444205721768122
+links @nx/prelude.nx version "1" fingerprint 5907298061854100762
 requires action-handlers-v1 ranges-v1 keys-v1 record-keys-v1
 entrypoints functions [members seats single composite inherited imported shapes writtenSingle writtenComposite byIndex stars admins grants notes optional present root size pinger capturedByKey] components [Item List Roster Button]
 

@@ -543,12 +543,14 @@ pub struct InferenceContext<'a> {
     loop_keys: FxHashMap<ExprId, LoopKey>,
     /// What each number with a unit resolved to.
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    /// The number type with units that each value written where one is expected has to fit.
+    unit_sites: FxHashMap<ExprId, Type>,
     /// The numbers with a unit that were reported to mean nothing where they are written.
     rejected_unit_literals: FxHashSet<ExprId>,
     /// The percentages read as hundredths: those that scale a number, and those a type says so of.
     fraction_percentages: FxHashSet<ExprId>,
-    /// The numbers written without `%` where a percentage is expected.
-    unsuffixed_percentages: FxHashMap<ExprId, units::UnsuffixedPercentage>,
+    /// The numbers written without a unit where the type expected needs one.
+    unsuffixed_numbers: FxHashMap<ExprId, units::UnsuffixedNumber>,
     /// The values written at the number of a union case that lists `%`, with what one is there.
     percent_case_values: FxHashMap<ExprId, Decimal>,
     /// What one `%` is, while the units being resolved are of one of [`Self::percent_case_values`].
@@ -684,9 +686,10 @@ impl<'a> InferenceContext<'a> {
             range_for_expressions: FxHashSet::default(),
             loop_keys: FxHashMap::default(),
             unit_literals: FxHashMap::default(),
+            unit_sites: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
             fraction_percentages: FxHashSet::default(),
-            unsuffixed_percentages: FxHashMap::default(),
+            unsuffixed_numbers: FxHashMap::default(),
             percent_case_values: FxHashMap::default(),
             case_percent: None,
             constructions: FxHashMap::default(),
@@ -6051,11 +6054,7 @@ impl<'a> InferenceContext<'a> {
                 let ty =
                     self.type_from_type_ref_in_quietly(Some(origin.module_identity()), &target);
                 self.foreign_alias_stack.remove(&origin);
-                Some(Self::with_declared_units(
-                    ty,
-                    alias.units.as_ref(),
-                    origin.module_identity(),
-                ))
+                Some(Self::with_declared_units(ty, alias.units.as_ref()))
             }
             _ => None,
         }
@@ -6180,18 +6179,9 @@ impl<'a> InferenceContext<'a> {
             ast::TypeRef::AnyFunction { return_type } => Type::any_function(
                 self.type_from_type_ref_walk(declaring_module, return_type, seen, scoped),
             ),
-            ast::TypeRef::Constrained {
-                base,
-                pattern,
-                units,
-            } => {
+            ast::TypeRef::Constrained { base, pattern } => {
                 let base_ty = self.type_from_type_ref_walk(declaring_module, base, seen, scoped);
-                let ty = self.constrained_type(base, base_ty, pattern);
-                if units.is_empty() {
-                    ty
-                } else {
-                    ty.with_units(Units::from_defs(units))
-                }
+                self.constrained_type(base, base_ty, pattern)
             }
         }
     }
@@ -8612,6 +8602,11 @@ impl<'a> InferenceContext<'a> {
         &self.unit_literals
     }
 
+    /// Returns the number type expected of each value written where one with units is.
+    pub fn unit_sites(&self) -> &FxHashMap<ExprId, Type> {
+        &self.unit_sites
+    }
+
     /// Returns the values that were read as the implicit case of the union expected of them.
     pub fn implicit_cases(&self) -> &FxHashMap<ExprId, ImplicitCase> {
         &self.implicit_cases
@@ -8711,7 +8706,7 @@ impl<'a> InferenceContext<'a> {
     /// in.</para>
     pub fn finish(mut self) -> (TypeEnvironment, Vec<Diagnostic>) {
         self.report_bare_names();
-        self.report_missing_percents();
+        self.report_missing_units();
         self.apply_call_hints();
         let mut diagnostics = without_repeats(self.diagnostics);
         diagnostics.sort_by_key(|diagnostic| {
@@ -8969,11 +8964,7 @@ impl<'a> InferenceContext<'a> {
                 // use of the alias reads. Resolving the target here and again at the first use
                 // would report whatever is wrong with it twice, once at each span.
                 let ty = self.resolve_local_alias_target(&alias.name, alias.span, &alias.ty);
-                let ty = Self::with_declared_units(
-                    ty,
-                    alias.units.as_ref(),
-                    self.module.module_identity(),
-                );
+                let ty = Self::with_declared_units(ty, alias.units.as_ref());
                 self.resolved_type_aliases.insert(alias.name.clone(), ty);
             }
         }
@@ -9476,15 +9467,41 @@ impl<'a> InferenceContext<'a> {
             return;
         };
         let prefix = Name::new(prefix);
-        if self.union_defs.contains_key(&prefix)
-            || !self.type_aliases.contains_key(&prefix)
-            || self.resolved_type_aliases.contains_key(&prefix)
+        if !self.union_defs.contains_key(&prefix) {
+            self.resolve_alias(&prefix);
+        }
+    }
+
+    /// Resolves the alias this module knows as `alias`, if it hasn't been.
+    fn resolve_alias(&mut self, alias: &Name) {
+        if !self.type_aliases.contains_key(alias) || self.resolved_type_aliases.contains_key(alias)
         {
             return;
         }
         let before = self.diagnostics.len();
-        self.resolve_named_type(&prefix, &mut FxHashSet::default());
+        self.resolve_named_type(alias, &mut FxHashSet::default());
         self.diagnostics.truncate(before);
+    }
+
+    /// The shortest name of an alias, visible here, of the union declared at `origin`.
+    fn visible_union_alias(&mut self, origin: &DeclaringOrigin) -> Option<Name> {
+        let aliases: Vec<Name> = self.type_aliases.keys().cloned().collect();
+        // As in `type_from_type_ref_in_quietly`, this leaves no trace.
+        let resolved_before = self.resolved_type_aliases.clone();
+        for alias in &aliases {
+            self.resolve_alias(alias);
+        }
+        let shortest = aliases
+            .into_iter()
+            .filter(|alias| {
+                matches!(
+                    self.resolved_type_aliases.get(alias),
+                    Some(Type::Union(union)) if union.origin() == Some(origin)
+                )
+            })
+            .min_by_key(|alias| (alias.as_str().len(), alias.to_string()));
+        self.resolved_type_aliases = resolved_before;
+        shortest
     }
 
     /// Converts a type reference, reporting a problem with the reference itself at `span`.
@@ -9597,7 +9614,7 @@ impl<'a> InferenceContext<'a> {
             if inserted {
                 self.foreign_alias_stack.remove(&origin);
             }
-            let ty = Self::with_declared_units(ty, units.as_ref(), &declaring_module);
+            let ty = Self::with_declared_units(ty, units.as_ref());
             let ty = if foreign {
                 match ty {
                     Type::Named(mut named) => {

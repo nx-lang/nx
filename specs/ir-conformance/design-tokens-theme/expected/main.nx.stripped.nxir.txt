@@ -1,7 +1,7 @@
 module main.nx fingerprint 12303312362900832805
-links @nx/design/tokens.nx version "86897670ff1a03b4" fingerprint 3401249793334608634
+links @nx/design/tokens.nx version "eba5cc449d5061e1" fingerprint 12419208827971164026
 links ui.nx version "" fingerprint 5984742701993045455
-links brand.nx version "" fingerprint 12084356762303613976
+links brand.nx version "" fingerprint 15905583642590590760
 requires environment-v1 environment-v4
 entrypoints functions [root buttonRadius coreRadius themedRadius accent background darkAccent buttonFill buttonText focus text] components []
 
