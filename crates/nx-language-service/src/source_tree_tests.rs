@@ -1447,7 +1447,7 @@ fn numbers_with_units() {
     for (name, units) in [
         ("time", &time[..]),
         ("steps", &time),
-        ("opacity", &[]),
+        ("opacity", &[unit("%", 0.01)]),
         ("width", &[]),
     ] {
         let property = fade.properties.iter().find(|field| field.name == name);

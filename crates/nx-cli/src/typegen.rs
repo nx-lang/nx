@@ -704,6 +704,179 @@ mod tests {
         );
     }
 
+    /// A dependency's alias over the prelude's `Percentage` is a number: neither side names a type
+    /// for it, nor the dependency's namespace, which has nothing in it.
+    #[test]
+    fn an_imported_alias_over_the_prelude_s_percentage_is_a_number() {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let app_dir = temp_dir.path().join("app");
+        write_library(
+            &temp_dir.path().join("rates"),
+            &[(
+                "rates.nx",
+                "export type TaxRate = Percentage\n\
+                 export type Progress = Percentage where in 0.0..=1.0",
+            )],
+        );
+        write_library(
+            &app_dir,
+            &[(
+                "bill.nx",
+                "import { TaxRate, Progress } from \"../rates\"\n\
+                 export type Bill = { tax:TaxRate paid?:Progress }",
+            )],
+        );
+        let artifact = build_library_artifact_from_directory(&app_dir).expect("library build");
+
+        let csharp = generate_library_types_with_warnings(
+            &artifact,
+            &library_options(TargetLanguage::CSharp),
+        )
+        .unwrap();
+        let bill = generated_file(&csharp, "bill.g.cs");
+        assert!(bill.contains("public double Tax { get; set; }"), "{bill}");
+        assert!(bill.contains("public double? Paid { get; set; }"), "{bill}");
+        assert!(!bill.contains("Rates"), "{bill}");
+    }
+
+    /// The types of `app/main.nx`, which imports from `dep/dep.nx`, in both languages, with the
+    /// warnings.
+    fn generate_over_a_dependency(dep: &str, app: &str) -> (String, String, Vec<String>) {
+        let temp_dir = TempDir::new().expect("temp dir");
+        let app_dir = temp_dir.path().join("app");
+        write_library(&temp_dir.path().join("dep"), &[("dep.nx", dep)]);
+        write_library(&app_dir, &[("main.nx", app)]);
+        let artifact = build_library_artifact_from_directory(&app_dir).expect("library build");
+        let generate = |language| {
+            generate_library_types_with_warnings(&artifact, &library_options(language)).unwrap()
+        };
+        let csharp = generate(TargetLanguage::CSharp);
+        let typescript = generate(TargetLanguage::TypeScript);
+        let mut warnings = [csharp.warnings.clone(), typescript.warnings.clone()].concat();
+        // Every reference to another library says which namespace or package it assumes.
+        warnings.retain(|warning| !warning.contains(" assume "));
+        (
+            generated_file(&csharp, "main.g.cs").to_string(),
+            generated_file(&typescript, "main.ts").to_string(),
+            warnings,
+        )
+    }
+
+    /// What `Percentage` or `Range` means in an imported alias is decided where the alias was
+    /// written, whatever the importing library calls its own types.
+    #[test]
+    fn an_imported_alias_means_what_its_own_library_says() {
+        let app = "import { X, Xs, Span } from \"../dep\"\n\
+                   export type B = { a:X b:Xs c:Span }\n";
+        let aliases = "export type X = Percentage\n\
+                       export type Xs = Percentage+\n\
+                       export type Span = <Range T=int/>\n";
+        let own = "type Percentage = { v:float64 }\ntype Range = { T:type lo:T }\n";
+        let fields = |a: &str, b: &str, c: &str| {
+            [("A", a), ("B", b), ("C", c)]
+                .map(|(name, ty)| format!("public {ty} {name} {{ get; set; }}"))
+        };
+        let prelude_s = fields("double", "double[]", "global::NxLang.Nx.NxRange<long>");
+        let dependency_s = fields(
+            "global::Test.Dep.Percentage",
+            "global::Test.Dep.Percentage[]",
+            "global::Test.Dep.Range<long>",
+        );
+        let exported_own = own.replace("type P", "export type P");
+        let exported_own = exported_own.replace("type R", "export type R");
+        for (dep, app, expected) in [
+            (aliases.to_string(), app.to_string(), &prelude_s),
+            (format!("{own}{aliases}"), app.to_string(), &dependency_s),
+            (
+                format!("{exported_own}{aliases}"),
+                app.to_string(),
+                &dependency_s,
+            ),
+            (
+                aliases.to_string(),
+                format!("{app}{exported_own}"),
+                &prelude_s,
+            ),
+        ] {
+            let (csharp, _, _) = generate_over_a_dependency(&dep, &app);
+            for field in expected {
+                assert!(csharp.contains(field), "{field} for {dep}{app}:\n{csharp}");
+            }
+        }
+    }
+
+    /// A field inherited from another module keeps the prelude's type, without a warning, and also
+    /// where the module has a type of its own under that name.
+    #[test]
+    fn an_inherited_prelude_type_is_generated_without_a_warning() {
+        let dep = "export abstract type Base = { rate:Percentage span:<Range T=int/> }\n";
+        let app = "import { Base } from \"../dep\"\n\
+                   export type D extends Base = { n:int }\n";
+        let (csharp, typescript, warnings) = generate_over_a_dependency(dep, app);
+        assert_eq!(warnings, Vec::<String>::new());
+        assert!(csharp.contains("NxOptional<double> Rate"), "{csharp}");
+        assert!(typescript.contains("rate?: Percentage"), "{typescript}");
+
+        let dep = "export abstract type Base = { rate:Percentage }\n";
+        for own in [
+            "export type Percentage = { v:float64 }\n",
+            "type Percentage = { v:float64 }\n",
+        ] {
+            let (csharp, typescript, warnings) =
+                generate_over_a_dependency(dep, &format!("{app}{own}"));
+            assert_eq!(warnings, Vec::<String>::new());
+            assert!(csharp.contains("NxOptional<double> Rate"), "{csharp}");
+            assert!(typescript.contains("rate?: number"), "{typescript}");
+        }
+
+        let own = "export type Range = { lo:int }\n";
+        let generic = "export type Range = { T:type lo:T }\n";
+        let base = |ty: &str| format!("export abstract type Base = {{ span:{ty} }}\n");
+        let hidden = "it is the built-in 'Range', which another";
+        let other = "its 'Range' is not the built-in one";
+        for (dep, app, expected) in [
+            (base("<Range T=int/>"), format!("{app}{own}"), hidden),
+            (base("<Range.Update T=int/>"), format!("{app}{own}"), hidden),
+            (base("Range.Property"), format!("{app}{own}"), hidden),
+            (
+                format!("{generic}{}", base("<Range.Update T=int/>")),
+                app.to_string(),
+                other,
+            ),
+        ] {
+            let (_, _, warnings) = generate_over_a_dependency(&dep, &app);
+            assert_eq!(warnings.len(), 2, "{dep}{app}: {warnings:?}");
+            assert!(
+                warnings.iter().all(|warning| warning.contains(expected)),
+                "{warnings:?}"
+            );
+        }
+    }
+
+    /// A field inherited from a library with its own `Percentage` doesn't take over the name from
+    /// the fields that mean the prelude's.
+    #[test]
+    fn an_inherited_type_leaves_the_prelude_s_name_alone() {
+        let dep = "export type Percentage = { v:float64 }\n\
+                   export abstract type Base = { theirs:Percentage }\n";
+        let app = "import { Base } from \"../dep\"\n\
+                   export type D extends Base = { ours:Percentage }\n";
+        let (csharp, typescript, _) = generate_over_a_dependency(dep, app);
+        assert!(
+            csharp.contains("public double Ours { get; set; }"),
+            "{csharp}"
+        );
+        assert!(
+            csharp.contains("NxOptional<global::Test.Dep.Percentage> Theirs"),
+            "{csharp}"
+        );
+        assert!(typescript.contains("ours: Percentage;"), "{typescript}");
+        assert!(
+            typescript.contains("theirs?: dep_Percentage"),
+            "{typescript}"
+        );
+    }
+
     /// An `import` is written in one module and binds only there, so a sibling that writes `Range`
     /// still means the prelude's.
     ///
@@ -5149,6 +5322,49 @@ export external component <Table sortBy?:User.Property columns:User.Property+ pa
         assert!(
             index.contains("export type { NxRecord, Range } from \"./_nx\";"),
             "{index}"
+        );
+    }
+
+    /// `Percentage` is an alias, so C#, which has no aliases to name, gets the number it stands for,
+    /// and TypeScript the alias itself.
+    #[test]
+    fn a_prelude_alias_is_a_number_in_csharp_and_an_alias_in_typescript() {
+        let source =
+            "export type Bill = { tax:Percentage discount?:Percentage steps:Percentage+ }\n";
+
+        let csharp = generate_for(source, TargetLanguage::CSharp);
+        for member in ["double Tax", "double? Discount", "double[] Steps"] {
+            assert!(
+                csharp.contains(&format!("public {member} {{ get; set; }}")),
+                "{csharp}"
+            );
+        }
+        assert!(!csharp.contains("Percentage"), "{csharp}");
+
+        let typescript = generate_for(source, TargetLanguage::TypeScript);
+        assert!(
+            typescript.contains("export type Percentage = number;"),
+            "{typescript}"
+        );
+        assert!(typescript.contains("tax: Percentage;"), "{typescript}");
+    }
+
+    /// A library's own `Percentage` is generated as its own.
+    #[test]
+    fn a_library_s_own_percentage_hides_the_prelude_s() {
+        let source = "export type Percentage = string\nexport type Bill = { tax:Percentage }\n";
+        let csharp = generate_for(source, TargetLanguage::CSharp);
+        assert!(csharp.contains("public string Tax"), "{csharp}");
+
+        // One that isn't exported has no generated type, which is no reason to use the prelude's.
+        let source = "type Percentage = { v:float64 }\nexport type Bill = { tax:Percentage }\n";
+        let csharp = generate_for(source, TargetLanguage::CSharp);
+        assert!(csharp.contains("public Percentage Tax"), "{csharp}");
+        let typescript = generate_for(source, TargetLanguage::TypeScript);
+        assert!(typescript.contains("tax: Percentage"), "{typescript}");
+        assert!(
+            !typescript.contains("export type Percentage"),
+            "{typescript}"
         );
     }
 

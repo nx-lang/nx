@@ -748,7 +748,7 @@
         "end": 26,
         "role": "property",
         "parent": 1,
-        "type": "float32 where in 0.0..=1.0",
+        "type": "ColorChannelFraction",
         "name": "alpha",
         "pointer": "/0/alpha"
       },
@@ -757,7 +757,7 @@
         "end": 32,
         "role": "property",
         "parent": 1,
-        "type": "float32 where in 0.0..=1.0",
+        "type": "ColorChannelFraction",
         "name": "b",
         "pointer": "/0/b"
       },
@@ -766,7 +766,7 @@
         "end": 38,
         "role": "property",
         "parent": 1,
-        "type": "float32 where in 0.0..=1.0",
+        "type": "ColorChannelFraction",
         "name": "g",
         "pointer": "/0/g"
       },
@@ -775,7 +775,7 @@
         "end": 44,
         "role": "property",
         "parent": 1,
-        "type": "float32 where in 0.0..=1.0",
+        "type": "ColorChannelFraction",
         "name": "r",
         "pointer": "/0/r"
       },

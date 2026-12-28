@@ -51,11 +51,12 @@ let <Footer text:string = {footerText}/> =
 ## Built-in declarations
 
 NX's built-in types are declared in the **NX prelude**, a module every file imports automatically.
-You never name it or enable it — `Range` is simply there:
+You never name it or enable it. `Range` and `Percentage` are simply there:
 
 ```nx
 let squares = { for i in 0..4 { i * i } }
 let bounds:<Range T=int/> = {1..=5}
+let discount:Percentage = 20%
 ```
 
 The prelude sits under the reserved `@nx/` root. Its names are shadowable: declare your own `Range`

@@ -307,6 +307,21 @@ fn validate_units_clause(clause: &SyntaxNode, file_name: &str, diagnostics: &mut
         seen.push(name.text());
 
         let Some(factor) = unit.child_by_field("factor") else {
+            // Without a factor `8%` would store 8, which a type of fractions must not do silently.
+            // A case such as `percent { … } units { % }` says by its name what it stores.
+            let on_alias = clause
+                .parent()
+                .is_some_and(|parent| parent.kind() == SyntaxKind::TYPE_DEFINITION);
+            if on_alias && name.text() == "%" {
+                report(
+                    unit.span(),
+                    "Say how much 1% of this number is: `%=0.01` for a type that stores a \
+                     fraction, where 50% is 0.5, or `%=1` for one that stores the percentage, \
+                     where 50% is 50"
+                        .to_string(),
+                    "needs a factor",
+                );
+            }
             continue;
         };
         // A factor with a suffix is reported as the literal it is.

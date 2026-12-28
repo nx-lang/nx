@@ -10,6 +10,7 @@ use super::{
     UnionEntry, UnitSite,
 };
 use crate::ty::{read_type, Type};
+use crate::units::Decimal;
 use nx_diagnostics::TextSpan;
 use nx_hir::ast::{self, Literal};
 use nx_hir::{ElementId, ExprId, Item, Name, UnionCaseDef};
@@ -452,6 +453,15 @@ impl InferenceContext<'_> {
             return true;
         }
         self.unknown_implicit_values.remove(&expr);
+        let percent = self.percent_at_union(site);
+        let written_out = matches!(percent, Some((_, Some(_))))
+            .then(|| format!("<{} {}=", site.case_name(), site.field));
+        if let Some((meaning, case)) = percent {
+            if self.report_scaling(expr, &meaning, case.as_deref()) {
+                return false;
+            }
+        }
+        self.note_missing_percent_in_case(expr, &site.field_ty, written_out);
 
         let (item, occurrence) = written.split();
         let mut item_check = None;
@@ -583,16 +593,41 @@ impl InferenceContext<'_> {
             _ if site.field_ty.numeric_item().is_some() && site.field_ty.units().is_empty() => {
                 UnitSite::Summand {
                     union: site.union_name.clone(),
-                    field_ty: site.field_ty.clone(),
+                    field_ty: Some(site.field_ty.clone()),
                 }
             }
             _ => UnitSite::Type(site.field_ty.clone()),
         }
     }
 
+    /// What `%` means at the union of `site`, when a case of it lists `%` or its implicit case's
+    /// field has a percentage of its own, and how to write a computed one as a case. `None` where
+    /// it is hundredths of the implicit case, as it is of a number.
+    fn percent_at_union(&mut self, site: &ImplicitSite) -> Option<(String, Option<String>)> {
+        let Type::Union(union) = &site.union else {
+            return None;
+        };
+        let entry = self.union_entry_for(&union.name, union.origin()).cloned()?;
+        let Some(case) = entry.def.cases.iter().find(|case| case.lists_unit("%")) else {
+            return Some((Self::own_percent(&site.field_ty)?, None));
+        };
+        if case.name == site.case.member
+            && Self::percent_of_case(case).as_ref() == Some(&Decimal::percent())
+        {
+            return None;
+        }
+        let name = format!("{}.{}", site.union_name, case.name);
+        let fields = self.case_fields(&entry, case);
+        let field = fields.first().map(|field| &field.name)?;
+        Some((
+            format!("`%` is a `{name}`"),
+            Some(format!("<{name} {field}={{…}} />")),
+        ))
+    }
+
     /// The suffixes a number written at `ty` takes from its own declaration: a numeric type's
     /// units, or those a union's cases list.
-    fn listed_units(&self, ty: &Type) -> Vec<Name> {
+    pub(super) fn listed_units(&self, ty: &Type) -> Vec<Name> {
         match ty {
             Type::Union(union) => self
                 .union_entry_for(&union.name, union.origin())

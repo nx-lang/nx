@@ -3,8 +3,8 @@ use crate::typegen::model::{
     companion_stem, erase_field_type_parameters, update_companion_type_params,
     ExportedComponentState, ExportedFieldDefault, ExportedLiteralDefault, ExportedModule,
     ExportedPolymorphicDescendant, ExportedRecord, ExportedRecordField, ExportedType,
-    ExportedTypeGraph, ExportedUnion, ExportedUnionCase, ExportedUpdate, ImportedType,
-    ImportedTypeKind, ModuleTypes,
+    ExportedTypeDecl, ExportedTypeGraph, ExportedUnion, ExportedUnionCase, ExportedUpdate,
+    ImportedType, ImportedTypeKind, ModuleTypes,
 };
 use crate::typegen::writer::CodeWriter;
 use crate::typegen::{GenerateTypesOptions, GeneratedFile};
@@ -1893,12 +1893,8 @@ fn csharp_type_name_inner(
             // companions are SDK types for the same reason, under the same `Nx` prefix, so
             // `Range_update` is `NxRange_update`. The module's own declarations answer first, so a
             // module that declares its own `Range` generates it and its companions.
-            if context.types.prelude_declaration(other).is_some() {
-                return CSharpType {
-                    text: format!("global::NxLang.Nx.Nx{other}"),
-                    is_reference: true,
-                    is_nullable: false,
-                };
+            if let Some(declaration) = context.types.prelude_declaration(other) {
+                return csharp_prelude_type(declaration, context);
             }
             if let Some(declaration) = context.graph().declaration(other) {
                 match &declaration.item {
@@ -1965,6 +1961,22 @@ fn csharp_type_name_inner(
     }
 }
 
+/// The C# type of a prelude declaration: the hand-written SDK type of a record or a companion, and
+/// what an alias such as `Percentage` stands for, since C# has no name for one.
+fn csharp_prelude_type(
+    declaration: &ExportedTypeDecl,
+    context: &CSharpRenderContext<'_>,
+) -> CSharpType {
+    if let ExportedType::Alias(alias) = &declaration.item {
+        return csharp_type_inner(&alias.target, context, &mut BTreeSet::new());
+    }
+    CSharpType {
+        text: format!("global::NxLang.Nx.Nx{}", declaration.name()),
+        is_reference: true,
+        is_nullable: false,
+    }
+}
+
 fn csharp_imported_type(
     imported_type: &ImportedType,
     context: &CSharpRenderContext<'_>,
@@ -1976,9 +1988,13 @@ fn csharp_imported_type(
         ImportedTypeKind::Alias {
             target,
             target_is_reference,
+            prelude_names,
         } => csharp_imported_alias_target_type(
             target,
-            &dependency_namespace,
+            AliasScope {
+                namespace: &dependency_namespace,
+                prelude_names,
+            },
             *target_is_reference,
             context,
         ),
@@ -1990,34 +2006,31 @@ fn csharp_imported_type(
     }
 }
 
+/// What the names in an imported alias's target mean, which the module that wrote it decides.
+#[derive(Clone, Copy)]
+struct AliasScope<'a> {
+    /// The namespace of the dependency's generated types.
+    namespace: &'a str,
+    /// The names that are the prelude's.
+    prelude_names: &'a BTreeSet<String>,
+}
+
 fn csharp_imported_alias_target_type(
     ty: &TypeRef,
-    dependency_namespace: &str,
+    scope: AliasScope<'_>,
     target_is_reference: bool,
     context: &CSharpRenderContext<'_>,
 ) -> CSharpType {
     match ty {
-        TypeRef::Seq { inner, occ } if !occ.admits_many() => {
-            csharp_nullable(csharp_imported_alias_target_type(
-                inner,
-                dependency_namespace,
-                target_is_reference,
-                context,
-            ))
-        }
-        TypeRef::Constrained { base, .. } => csharp_imported_alias_target_type(
-            base,
-            dependency_namespace,
-            target_is_reference,
-            context,
+        TypeRef::Seq { inner, occ } if !occ.admits_many() => csharp_nullable(
+            csharp_imported_alias_target_type(inner, scope, target_is_reference, context),
         ),
+        TypeRef::Constrained { base, .. } => {
+            csharp_imported_alias_target_type(base, scope, target_is_reference, context)
+        }
         TypeRef::Seq { inner, .. } => {
-            let inner = csharp_imported_alias_target_type(
-                inner,
-                dependency_namespace,
-                target_is_reference,
-                context,
-            );
+            let inner =
+                csharp_imported_alias_target_type(inner, scope, target_is_reference, context);
             CSharpType {
                 text: format!("{}[]", inner.text),
                 is_reference: true,
@@ -2036,14 +2049,19 @@ fn csharp_imported_alias_target_type(
         TypeRef::Applied { name, args } => {
             let base = csharp_imported_alias_target_name(
                 name.as_str(),
-                dependency_namespace,
+                scope,
                 target_is_reference,
                 context,
             );
-            let render = |ty: &TypeRef| {
-                csharp_imported_alias_target_type(ty, dependency_namespace, true, context).text
+            let render =
+                |ty: &TypeRef| csharp_imported_alias_target_type(ty, scope, true, context).text;
+            let type_params = if scope.prelude_names.contains(name.as_str()) {
+                ExportedTypeGraph::declaration_in_prelude(name.as_str())
+                    .and_then(ExportedTypeDecl::type_params)
+            } else {
+                context.types.record_type_params(name.as_str())
             };
-            let rendered = match context.types.record_type_params(name.as_str()) {
+            let rendered = match type_params {
                 Some(order) => order
                     .iter()
                     .filter_map(|param| {
@@ -2067,18 +2085,15 @@ fn csharp_imported_alias_target_type(
                 }
             }
         }
-        TypeRef::Name(name) => csharp_imported_alias_target_name(
-            name.as_str(),
-            dependency_namespace,
-            target_is_reference,
-            context,
-        ),
+        TypeRef::Name(name) => {
+            csharp_imported_alias_target_name(name.as_str(), scope, target_is_reference, context)
+        }
     }
 }
 
 fn csharp_imported_alias_target_name(
     name: &str,
-    dependency_namespace: &str,
+    scope: AliasScope<'_>,
     target_is_reference: bool,
     context: &CSharpRenderContext<'_>,
 ) -> CSharpType {
@@ -2128,19 +2143,16 @@ fn csharp_imported_alias_target_name(
             is_nullable: false,
         },
         other => {
-            // A prelude name the dependency did not declare itself is the prelude's here too, and
-            // resolves to the SDK type: the dependency generates no `Range` of its own, so naming
-            // one in its namespace would reference a type that does not exist. A `Range` the
-            // dependency does declare is imported under that name, which `prelude_record` sees.
-            if context.types.prelude_declaration(other).is_some() {
-                return CSharpType {
-                    text: format!("global::NxLang.Nx.Nx{other}"),
-                    is_reference: true,
-                    is_nullable: false,
-                };
+            // A name that is the prelude's where the alias was written resolves to the SDK type: the
+            // dependency generates no `Range` of its own, so naming one in its namespace would
+            // reference a type that does not exist.
+            if scope.prelude_names.contains(other) {
+                if let Some(declaration) = ExportedTypeGraph::declaration_in_prelude(other) {
+                    return csharp_prelude_type(declaration, context);
+                }
             }
             CSharpType {
-                text: generated_type_name(other, dependency_namespace, true),
+                text: generated_type_name(other, scope.namespace, true),
                 is_reference: target_is_reference,
                 is_nullable: false,
             }

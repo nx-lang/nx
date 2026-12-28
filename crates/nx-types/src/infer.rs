@@ -9,7 +9,7 @@ use crate::{
         NamedType, Occurrence, Primitive, TypeParameterRef, UnionCaseType, UnionType,
     },
     type_satisfies_expected as generic_type_satisfies_expected,
-    units::Units,
+    units::{Decimal, Units},
     Type, TypeEnvironment,
 };
 use nx_diagnostics::{Diagnostic, Label, TextSpan};
@@ -545,6 +545,14 @@ pub struct InferenceContext<'a> {
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
     /// The numbers with a unit that were reported to mean nothing where they are written.
     rejected_unit_literals: FxHashSet<ExprId>,
+    /// The percentages read as hundredths: those that scale a number, and those a type says so of.
+    fraction_percentages: FxHashSet<ExprId>,
+    /// The numbers written without `%` where a percentage is expected.
+    unsuffixed_percentages: FxHashMap<ExprId, units::UnsuffixedPercentage>,
+    /// The values written at the number of a union case that lists `%`, with what one is there.
+    percent_case_values: FxHashMap<ExprId, Decimal>,
+    /// What one `%` is, while the units being resolved are of one of [`Self::percent_case_values`].
+    case_percent: Option<Decimal>,
     /// What each construction by position became, and the calls that are one.
     constructions: FxHashMap<ExprId, ConstructionState>,
     /// The errors of calls whose function has the name of a case.
@@ -677,6 +685,10 @@ impl<'a> InferenceContext<'a> {
             loop_keys: FxHashMap::default(),
             unit_literals: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
+            fraction_percentages: FxHashSet::default(),
+            unsuffixed_percentages: FxHashMap::default(),
+            percent_case_values: FxHashMap::default(),
+            case_percent: None,
             constructions: FxHashMap::default(),
             call_errors: CallErrors::default(),
             binding_place: None,
@@ -972,7 +984,7 @@ impl<'a> InferenceContext<'a> {
     }
 
     /// Infers the type of an expression written where nothing is expected of its type: a number
-    /// with a unit there is a fraction, for a percentage, or an error.
+    /// with a unit there is an error.
     pub fn infer_expr(&mut self, expr_id: ExprId) -> Type {
         match self.infer_for_site(expr_id) {
             Type::PendingUnits => self.resolve_units(expr_id, &UnitSite::Untyped),
@@ -1137,8 +1149,15 @@ impl<'a> InferenceContext<'a> {
 
             // Unary operations
             ast::Expr::UnaryOp { op, expr, span } => {
-                let expr_ty = self.infer_expr(*expr).unconstrained();
-                self.infer_unop(*op, &expr_ty, *span)
+                let (op, operand, span) = (*op, *expr, *span);
+                match self.infer_for_site(operand) {
+                    Type::PendingUnits if op == ast::UnOp::Neg => Type::PendingUnits,
+                    Type::PendingUnits => {
+                        let ty = self.resolve_units(operand, &UnitSite::Untyped);
+                        self.infer_unop(op, &ty, span)
+                    }
+                    ty => self.infer_unop(op, &ty.unconstrained(), span),
+                }
             }
 
             // Function calls
@@ -5885,6 +5904,13 @@ impl<'a> InferenceContext<'a> {
         };
         let property_paths = self.property_paths_for_entries(element.property_entries());
         self.report_duplicate_property_paths(&property_paths, &element.tag);
+        if let Some(percent) = Self::percent_of_case(case) {
+            let written = property_paths.iter().flat_map(PropertyPath::written);
+            let values = written.map(|property| property.value);
+            for value in values.chain(element.content.iter().copied()) {
+                self.percent_case_values.insert(value, percent.clone());
+            }
+        }
 
         let content_from_body = if !element.content.is_empty() {
             if let Some(content_name) = spec.content_property.as_ref() {
@@ -6025,7 +6051,11 @@ impl<'a> InferenceContext<'a> {
                 let ty =
                     self.type_from_type_ref_in_quietly(Some(origin.module_identity()), &target);
                 self.foreign_alias_stack.remove(&origin);
-                Some(Self::with_declared_units(ty, alias.units.as_ref()))
+                Some(Self::with_declared_units(
+                    ty,
+                    alias.units.as_ref(),
+                    origin.module_identity(),
+                ))
             }
             _ => None,
         }
@@ -8681,6 +8711,7 @@ impl<'a> InferenceContext<'a> {
     /// in.</para>
     pub fn finish(mut self) -> (TypeEnvironment, Vec<Diagnostic>) {
         self.report_bare_names();
+        self.report_missing_percents();
         self.apply_call_hints();
         let mut diagnostics = without_repeats(self.diagnostics);
         diagnostics.sort_by_key(|diagnostic| {
@@ -8938,7 +8969,11 @@ impl<'a> InferenceContext<'a> {
                 // use of the alias reads. Resolving the target here and again at the first use
                 // would report whatever is wrong with it twice, once at each span.
                 let ty = self.resolve_local_alias_target(&alias.name, alias.span, &alias.ty);
-                let ty = Self::with_declared_units(ty, alias.units.as_ref());
+                let ty = Self::with_declared_units(
+                    ty,
+                    alias.units.as_ref(),
+                    self.module.module_identity(),
+                );
                 self.resolved_type_aliases.insert(alias.name.clone(), ty);
             }
         }
@@ -9007,6 +9042,9 @@ impl<'a> InferenceContext<'a> {
                         // where it was written.
                         let expected = self.property_slot_type(field.span, &field.name, &field.ty);
                         if let Some(default_expr) = field.default {
+                            if let Some(percent) = Self::percent_of_case(case) {
+                                self.percent_case_values.insert(default_expr, percent);
+                            }
                             let actual = self.infer_for_site(default_expr);
                             self.check_typed_binding_for(
                                 Some(default_expr),
@@ -9559,7 +9597,7 @@ impl<'a> InferenceContext<'a> {
             if inserted {
                 self.foreign_alias_stack.remove(&origin);
             }
-            let ty = Self::with_declared_units(ty, units.as_ref());
+            let ty = Self::with_declared_units(ty, units.as_ref(), &declaring_module);
             let ty = if foreign {
                 match ty {
                     Type::Named(mut named) => {

@@ -21,35 +21,35 @@ type OklabAmount = float64 units { %=0.004 }
 export external rgb(r: ByteChannel, g: ByteChannel, b: ByteChannel): Color
 
 /// Constructs `Color.srgb` from channels in [0, 255] and alpha in [0, 1].
-export external rgba(r: ByteChannel, g: ByteChannel, b: ByteChannel, a: float64): Color
+export external rgba(r: ByteChannel, g: ByteChannel, b: ByteChannel, a: ColorFraction): Color
 
 /// Constructs `Color.srgb` from encoded channels and alpha in [0, 1].
-export external srgb(r: float64, g: float64, b: float64, alpha: float64 = 1): Color
+export external srgb(r: ColorFraction, g: ColorFraction, b: ColorFraction, alpha: ColorFraction = 1): Color
 
 /// Constructs `Color.srgb` from linear-light channels and alpha in [0, 1].
-export external linearRgb(r: float64, g: float64, b: float64, alpha: float64 = 1): Color
+export external linearRgb(r: ColorFraction, g: ColorFraction, b: ColorFraction, alpha: ColorFraction = 1): Color
 
 /// Constructs `Color.srgb` from hue in degrees and saturation, lightness, and alpha in [0, 1].
-export external hsl(h: HueAngle, s: float64, l: float64, alpha: float64 = 1): Color
+export external hsl(h: HueAngle, s: ColorFraction, l: ColorFraction, alpha: ColorFraction = 1): Color
 
 /// Constructs `Color.srgb` from hue in degrees and saturation, value, and alpha in [0, 1].
-export external hsv(h: HueAngle, s: float64, v: float64, alpha: float64 = 1): Color
+export external hsv(h: HueAngle, s: ColorFraction, v: ColorFraction, alpha: ColorFraction = 1): Color
 
 /// Constructs `Color.srgb` from hue in degrees and whiteness, blackness, and alpha in [0, 1].
 /// Normalizes whiteness and blackness when their sum exceeds 1.
-export external hwb(h: HueAngle, w: float64, b: float64, alpha: float64 = 1): Color
+export external hwb(h: HueAngle, w: ColorFraction, b: ColorFraction, alpha: ColorFraction = 1): Color
 
 /// Constructs `Color.displayP3` from encoded channels and alpha in [0, 1].
-export external displayP3(r: float64, g: float64, b: float64, alpha: float64 = 1): Color
+export external displayP3(r: ColorFraction, g: ColorFraction, b: ColorFraction, alpha: ColorFraction = 1): Color
 
 /// Constructs `Color.oklab` from lightness in [0, 1], finite opponent channels, and alpha in [0, 1].
 /// Keeps the color as given, even outside every screen's gamut.
-export external oklab(l: float64, a: OklabAmount, b: OklabAmount, alpha: float64 = 1): Color
+export external oklab(l: ColorFraction, a: OklabAmount, b: OklabAmount, alpha: ColorFraction = 1): Color
 
 /// Constructs `Color.oklch` from lightness in [0, 1], nonnegative chroma, hue in degrees, and alpha
 /// in [0, 1]. Wraps the hue into [0, 360) and keeps the color as given, even outside every screen's
 /// gamut.
-export external oklch(l: float64, c: OklabAmount, h: HueAngle, alpha: float64 = 1): Color
+export external oklch(l: ColorFraction, c: OklabAmount, h: HueAngle, alpha: ColorFraction = 1): Color
 
 /// Parses supported standalone CSS color text; fails with color-invalid-text on invalid input.
 export external parse(text: string): Color
@@ -111,25 +111,25 @@ export external toOklch(value: Color): OklchChannels
 // ------------------------------------------------------------------------------------------------
 
 /// Replaces alpha with a value in [0, 1].
-export external withAlpha(value: Color, alpha: float64): Color
+export external withAlpha(value: Color, alpha: ColorFraction): Color
 
 /// Adds amount in [0, 1] to alpha, clamping the result to [0, 1].
-export external fadeIn(value: Color, amount: float64): Color
+export external fadeIn(value: Color, amount: ColorFraction): Color
 
 /// Subtracts amount in [0, 1] from alpha, clamping the result to [0, 1].
-export external fadeOut(value: Color, amount: float64): Color
+export external fadeOut(value: Color, amount: ColorFraction): Color
 
 /// Adds amount in [0, 1] to Oklch lightness, clamping the result to [0, 1].
-export external lighten(value: Color, amount: float64): Color
+export external lighten(value: Color, amount: ColorFraction): Color
 
 /// Subtracts amount in [0, 1] from Oklch lightness, clamping the result to [0, 1].
-export external darken(value: Color, amount: float64): Color
+export external darken(value: Color, amount: ColorFraction): Color
 
 /// Multiplies Oklch chroma by 1 + amount, for amount in [0, 1].
-export external saturate(value: Color, amount: float64): Color
+export external saturate(value: Color, amount: ColorFraction): Color
 
 /// Multiplies Oklch chroma by 1 − amount, for amount in [0, 1].
-export external desaturate(value: Color, amount: float64): Color
+export external desaturate(value: Color, amount: ColorFraction): Color
 
 /// Rotates Oklch hue by degrees, wrapping modulo 360.
 export external rotateHue(value: Color, degrees: HueAngle): Color
@@ -142,7 +142,7 @@ export external grayscale(value: Color): Color
 
 /// Blends encoded RGB toward its inverse by amount in [0, 1], preserving alpha. Works in the color's
 /// own RGB space; an Oklab or Oklch color is mapped into Display P3 first and returned there.
-export external invert(value: Color, amount: float64 = 1): Color
+export external invert(value: Color, amount: ColorFraction = 1): Color
 
 // ------------------------------------------------------------------------------------------------
 // Mixing, compositing and contrast
@@ -154,7 +154,7 @@ export external invert(value: Color, amount: float64 = 1): Color
 export external mix(
   first: Color,
   second: Color,
-  weight: float64 = 0.5,
+  weight: ColorFraction = 0.5,
   space: InterpolationSpace = oklab
 ): Color
 

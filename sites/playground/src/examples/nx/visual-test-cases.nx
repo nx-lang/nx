@@ -165,12 +165,13 @@ let layout = <Layout opacity=0.9 layer=0.5 columns=4 />
 // in seconds; typing 250ms changes its unit, and 20px reads "Takes ms or s". width takes px, in or %,
 // each with its own range. Click the motion's +1 for hold, whose default is 1.5s.
 type Time = float64 where >= 0.0 units { ms  s=1000 }
+type Fade = float64 where in 0.0..=1.0 units { %=0.01 }
 type Extent =
   | implicit px { value: float64 where in 0.0..=1000.0 } units { px  in=96 }
   | percent { value: float64 where in 0.0..=100.0 } units { % }
   | auto
 type Motion = {
-  fade: float64 where in 0.0..=1.0
+  fade: Fade
   delay: Time
   width: Extent
   hold: Time = 1.5s

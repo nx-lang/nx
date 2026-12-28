@@ -7,8 +7,8 @@ This page describes type declarations and usage. For formal grammar, see [nx-gra
 
 ## Type Names
 A name written where a type goes must name a type visible in that module: a primitive, a record,
-union, alias, component or action declared in or imported into the module, `Element`, `Range` from
-the prelude, a type parameter in scope, a record's or action's derived `Name.Property` or
+union, alias, component or action declared in or imported into the module, `Element`, `Range` or
+`Percentage` from the prelude, a type parameter in scope, a record's or action's derived `Name.Property` or
 `Name.Update`, for a component its props record `Name.Props`, `Name.Props.Update` and
 `Name.Props.Property`, or, for a component with state, `Name.State`, `Name.State.Update` and
 `Name.State.Property`. Inside a component body a bare `State` names that component's state record.
@@ -546,26 +546,58 @@ A case without the clause takes no suffix, whatever its name, and two cases of a
 the same unit. To let a plain `width=120` be a case too, mark one [implicit](#implicit-cases).
 
 ### Percentages
-At a floating-point type with no `units`, `n%` is `n / 100`, so an opacity reads as people write it.
-A type can store percentages another way by listing `%`, and one that lists other units takes `%`
-only if it lists it too:
+The built-in type `Percentage` holds a fraction and is written with `%`:
 
 ```nx
-type Channel = float64 units { %=2.55 }
+type Progress = Percentage where in 0.0..=1.0
+
+type Order = {
+  total: float64
+  discount: Percentage = 0%
+}
+
+let order = <Order total=80 discount=20% />              // 0.2
+let price(o: Order) = { o.total * (1 - o.discount) }     // 64
+let used(done: int, all: int): Progress = { 1.0 * done / all }
+```
+
+It is a `float64`, so `price` calculates with 0.2. A number written without `%` is a warning,
+`percentage-without-unit`: `discount=20` would be 2000%. Only 0 needs no `%`. A calculated value gets no
+warning, so it has to be a fraction already. `1.0 * done / all` is one, while `done / all` alone divides whole
+numbers, which drops the rest: it would be 0 until everything is done.
+
+`%` is a unit like any other: a type takes it only if it lists it. That way `x=50%` can't pass as 0.5 where a
+coordinate is meant. Declare a type of your own where a plain `0.5` is just as usual, as for an opacity, or
+where 1% isn't 0.01:
+
+```nx
+type Opacity = float64 where in 0.0..=1.0 units { %=0.01 }
+type Channel = float64 units { %=2.55 }     // 0 to 255
 
 type Paint = {
-  opacity: float64 where in 0.0..=1.0 = 100%
+  opacity: Opacity = 1
   red: Channel = 0
 }
 
 let paint = <Paint opacity=85% red=50% />     // 0.85 and 127.5
 ```
 
-Where nothing declares a type, `let half = 50%` is the `float64` 0.5, and any other suffix asks for a
-type annotation. In a string, write quotes: `label="50%"`.
+On a number type `%` always needs its factor, since `units { % }` would store 8 for `8%`. A union case, like
+`percent` above, may leave it out.
+
+A type without units takes no `%`, and neither does a value without a type:
+
+```nx invalid
+type Offset = { x: float64  y: float64 }
+
+let offset = <Offset x=50% y=0 />     // unknown-unit: write 0.5, or give x the type Percentage
+let half = 50%                        // unit-literal-without-type
+```
+
+In a string, write quotes: `label="50%"`.
 
 ### Units in expressions
-Beside `*` and `/`, a percentage is always a fraction. Beside `+`, `-` and the comparisons, a suffix
+Beside `*` and `/`, a percentage scales: it is a fraction, whatever the other operand's type. Beside `+`, `-` and the comparisons, a suffix
 takes the units of the other operand, and a chain of `+` and `-` those of its first operand that has
 any:
 
@@ -575,7 +607,20 @@ type Duration = float64 units { ms  s=1000 }
 let later(d: Duration): Duration = { d + 1s + 50ms }     // d + 1050
 let half(d: Duration): Duration = { d * 50% }            // d * 0.5
 let long(d: Duration): boolean = { d > 1.5s }            // d > 1500
+let discounted(price: float64) = { price * (1 - 20%) }   // price * 0.8
 ```
+
+A sum made only of written numbers, such as `1 - 20%`, scales too. Beside any other value a percentage needs a
+type that lists `%`, so `price + 10%` is an error: it could be read as 10% more. Write `price * 110%`.
+
+A percentage doesn't scale where the expected type gives `%` another meaning. At the `Length` above,
+`width={size * 50%}` could be half of `size` or 50 percent, so it is an error. Write `width={size * 0.5}`, or the
+case, `<Length.percent value={…} />`.
+The same goes for adding one to a fraction, `width={rate + 10%}`.
+
+In a calculation or comparison, a default takes the units of the value it stands in for: where `discount` is a
+`Percentage?`, the 20% in `price * (1 - (discount ?? 20%))` is 0.2. On its own, `let d: Percentage = {discount ?? 20%}`
+needs the type, as any suffix does.
 
 `%` right after a number is a percentage, so write the remainder with spaces: `10 % 3`, `10 % -n`. After a
 name nothing changes: `i%2` is the remainder. Match patterns and `where` bounds take plain numbers.

@@ -125,12 +125,13 @@ Graphics SHALL identify the shared-color, gradient paint, and shared-geometry co
 ### Requirement: Gradient paints are ordinary reusable NX values
 Paint SHALL expose color for a uniform canonical Color, linearGradient with explicit float64 x1/y1/x2/y2 and
 stops, and radialGradient with explicit float64 cx/cy/radius and stops. Each GradientStop SHALL have a float64
-offset and canonical Color, and SHALL be positional, as `positional-records` defines, in that order.
+offset, whose type declares `units { %=0.01 }`, and canonical Color, and SHALL be positional, as
+`positional-records` defines, in that order.
 Coordinates SHALL be element-local user units. Gradients SHALL be accepted in geometric fills, strokes, text
 fills, Drawing backgrounds and helper Paint parameters through ordinary typed values and calls. They SHALL
 require neither new graphics IR operations nor a paint registry. The earlier solid, linear and radial case
-names SHALL NOT be retained as aliases. The initial contract SHALL clamp outside endpoint stops and SHALL
-expose no spread, units or interpolation-space option.
+names SHALL NOT be retained as aliases. Coordinates and radii SHALL declare no units. The initial contract
+SHALL clamp outside endpoint stops and SHALL expose no spread, units or interpolation-space option.
 
 #### Scenario: Reuse across fill and stroke
 - **WHEN** an imported function returns a named gradient Paint used by a Rectangle fill, a Line stroke and a Star helper
@@ -145,6 +146,10 @@ expose no spread, units or interpolation-space option.
 #### Scenario: Stops by position
 - **WHEN** a gradient is written with `stops={(0, #dc2626) (0.5, #f59e0b) (1, #059669)}`
 - **THEN** the stops SHALL equal the `GradientStop` elements with those offsets and colors
+
+#### Scenario: A stop at a percentage
+- **WHEN** a file writes `<GradientStop offset=50% color=#f00 />` and `<Circle cx=50% cy=0 r=1 />`
+- **THEN** the offset SHALL be 0.5, and `cx=50%` SHALL be an error
 
 ### Requirement: Gradient inputs have explicit validity rules
 Gradients SHALL contain at least two stops with finite offsets in [0,1] in nondecreasing order and valid canonical Colors. Equal offsets SHALL preserve sequence order. Linear endpoints SHALL be distinct and radial radius SHALL be positive. All geometry SHALL be finite and satisfy configured coordinate/backend ranges. At backend precision, gradient vector length and radial radius SHALL be strictly greater than 1/32768 local units, including a float32 rounding margin; Text SHALL apply a minimum multiplier of max(1, fontSize/1000) to preserve the range after reference-font normalization. Invalid paints SHALL fail preparation even on invisible content; preparation SHALL NOT sort, clamp invalid offsets, replace invalid colors or repair degenerate geometry.

@@ -17,7 +17,8 @@ type Hidden = float32 units { deg  turn=360 }
 export let delay: Duration = 200
 export let angle(): Hidden = { 90 }
 export let turned: Hidden = {angle()}
-export type Box = { width: Length  delay: Duration = 0  opacity: float32 where in 0.0..=1.0 = 1 }
+type Opacity = float32 where in 0.0..=1.0 units { %=0.01 }
+export type Box = { width: Length  delay: Duration = 0  opacity: Opacity = 1 }
 export type Grid = { columns: Track+ }
 export let wait(d: Duration = 1s): float64 = { d }
 export let derived = {delay}
@@ -70,7 +71,8 @@ fn a_program_with_units_is_the_program_it_spells() {
     let declare = |wait: &str, tint: &str| {
         format!(
             "import {{ Duration }} from \"./lib/ui.nx\"\n\
-             type Fade = {{ time: Duration = {wait}  to: float32 where in 0.0..=1.0 = {tint} }}\n\
+             type Fade = {{ time: Duration = {wait}  to: Tint = {tint} }}\n\
+             type Tint = float32 where in 0.0..=1.0 units {{ %=0.01 }}\n\
              let fade(time: Duration = {wait}): Fade = {{ <Fade time={{time}} /> }}\n\
              let root() = {{ fade() }}"
         )
@@ -176,7 +178,8 @@ fn a_value_with_units_matches_plain_numbers() {
         format!(
             "import {{ Duration }} from \"./lib/ui.nx\"\n\
              let named(d: Duration): string = {{ if d is {{ 1000 => \"second\" else => \"other\" }} }}\n\
-             let part(p: float32 where in 0.0..=1.0): string = {{ if p is {{ 0.5 => \"half\" else => \"\" }} }}\n\
+             type Share = float32 where in 0.0..=1.0 units {{ %=0.01 }}\n\
+             let part(p: Share): string = {{ if p is {{ 0.5 => \"half\" else => \"\" }} }}\n\
              let root() = {{ named({second}) + part({half}) }}\n"
         )
     };
@@ -202,14 +205,31 @@ fn a_range_of_an_alias_with_units_reads_its_bounds_by_it() {
         &format!("{bytes}let root() = {{for b in pages.at {{ if b == 1KB {{ b }} }}}}"),
         &format!("{bytes}let root() = {{for b in pages.at {{ if b == 1024 {{ b }} }}}}"),
     );
+    // Beside a range, a range with a typed bound is read by the other's type, not by the bound's.
+    let top = "let top: Bytes = 2KB\ntype Spare = { at?: <Range T=Bytes/> }\nlet spare: Spare = <Spare />\n";
+    for (suffixed, plain) in [
+        ("{pages.at == (0B..top)}", "{pages.at == (0..top)}"),
+        ("{(0B..top) == pages.at}", "{(0..top) == pages.at}"),
+        (
+            "{(spare.at ?? (0B..top)) == (0B..2KB)}",
+            "{(spare.at ?? (0..top)) == (0..2048)}",
+        ),
+    ] {
+        assert_same_program(
+            &format!("{bytes}{top}let root() = {suffixed}"),
+            &format!("{bytes}{top}let root() = {plain}"),
+        );
+    }
 }
 
 #[test]
 fn the_design_types_and_colors_take_units() {
     let imports =
-        "import { Durations, Spacing, Opacity } from \"@nx/design\"\nimport \"@nx/color\" as c\n\
+        "import { Durations, LineHeight, Spacing, Opacity } from \"@nx/design\"\nimport \"@nx/color\" as c\n\
+                   import \"@nx/graphics\" as g\nimport \"@nx/math\" as m\n\
                    type Box = { padding: Spacing  opacity: Opacity = 1 }\n\
-                   let blue: c.Color = #3366ff\n";
+                   let blue: c.Color = #3366ff\n\
+                   type Text = { lineHeight: LineHeight }\n";
     for (suffixed, plain) in [
         (
             "<Durations fast=100ms normal=0.2s slow=300 />",
@@ -228,6 +248,13 @@ fn the_design_types_and_colors_take_units() {
         ("{c.hsl(120deg, 50%, 50%)}", "{c.hsl(120.0, 0.5, 0.5)}"),
         ("{c.hwb(-0.25turn, 0%, 20%)}", "{c.hwb(-90.0, 0.0, 0.2)}"),
         ("{c.rotateHue(blue, -90deg)}", "{c.rotateHue(blue, -90.0)}"),
+        ("{c.lighten(blue, 10%)}", "{c.lighten(blue, 0.1)}"),
+        ("<Text lineHeight=150% />", "<Text lineHeight=1.5 />"),
+        (
+            "<g.GradientStop offset=50% color=#f00 />",
+            "<g.GradientStop offset=0.5 color=#f00 />",
+        ),
+        ("{m.lerp(10, 20, 50%)}", "{m.lerp(10, 20, 0.5)}"),
         ("{c.oklch(70%, 50%, 1turn)}", "{c.oklch(0.7, 0.2, 360.0)}"),
         ("{c.oklab(70%, -25%, 10%)}", "{c.oklab(0.7, -0.1, 0.04)}"),
         (
@@ -247,6 +274,8 @@ fn the_design_types_and_colors_take_units() {
 
     for (body, message) in [
         ("<Box padding=50% />", "`px`"),
+        ("<g.Circle cx=50% cy=0 r=1 />", "has no unit `%`"),
+        ("{m.sqrt(50%)}", "has no unit `%`"),
         ("<Box padding=1px opacity=150% />", "`150%` is 1.5"),
         ("<c.Color.oklch l=70% c=0.1 h=1turn />", "`1turn` is 360"),
         ("{c.hsl(50%, 0, 0)}", "`deg` and `turn`"),

@@ -62,6 +62,24 @@ fn external_runtime_bindings_reject_signature_drift_and_missing_declarations() {
 }
 
 #[test]
+fn a_parameter_may_be_an_alias_of_float64_with_units() {
+    let signature = "export external cos(x:Turn):float64";
+    let module = trusted(
+        &format!("type Turn = float64 units {{ %=0.01 }}\n{signature}"),
+        &[MathOp::Cos],
+    );
+    assert!(
+        module.diagnostics().is_empty(),
+        "{:?}",
+        module.diagnostics()
+    );
+    for alias in ["type Turn = float32", "type Turn = float64 where >= 0.0"] {
+        let module = trusted(&format!("{alias}\n{signature}"), &[MathOp::Cos]);
+        assert!(!module.diagnostics().is_empty(), "accepted `{alias}`");
+    }
+}
+
+#[test]
 fn external_function_names_do_not_authorize_user_implementations() {
     let parsed = nx_syntax::parse_str("external cos(x:float64):float64", "user.nx");
     let module = lower(parsed.tree.unwrap().root(), SourceId::new(0));

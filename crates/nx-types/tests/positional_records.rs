@@ -309,6 +309,7 @@ fn a_comparison_gives_a_record() {
     accepted("let f(p: Point): boolean = { p == (0, 0) }");
     accepted("let f(p: Point): boolean = { (0, 0) != p }");
     accepted("let f(): boolean = { Point(1, 2) == (1, 2) }");
+    accepted("let f(p?: Point): boolean = { (p ?? (1, 2)) == (1, 2) }");
 }
 
 #[test]

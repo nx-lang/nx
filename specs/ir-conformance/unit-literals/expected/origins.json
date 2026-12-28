@@ -13,7 +13,7 @@
   ],
   "main.nx::defaults": [
     {"path": "", "module": "main.nx", "start": 225, "end": 232},
-    {"path": "/width", "module": "ui.nx", "start": 419, "end": 423}
+    {"path": "/width", "module": "ui.nx", "start": 479, "end": 483}
   ],
   "main.nx::grid": [
     {"path": "", "module": "main.nx", "start": 444, "end": 477},

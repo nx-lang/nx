@@ -1,0 +1,224 @@
+## REMOVED Requirements
+
+### Requirement: Elsewhere a percentage is a fraction
+**Reason**: It read `x=50%` at a plain coordinate as 0.5 with no message.
+**Migration**: Declare `units { %=0.01 }` on the type, or write the decimal. "A type without units takes no
+suffix" replaces it.
+
+## ADDED Requirements
+
+### Requirement: A type without units takes no suffix
+At a numeric type that declares no units, every suffix SHALL be an error, `%` included. For `%` at a
+floating-point type the error SHALL offer the fraction as a number and a type that takes it: the prelude's
+`Percentage` at `float64`, where the module sees it, and otherwise an alias with
+`units { %=0.01 }` at the site's own width. At the field of a union case that lists `%` it SHALL instead offer the number that
+the case would store, in a sum too. A type whose values are fractions SHALL take percentages by declaring
+`units { %=0.01 }` or being built on `Percentage`.
+
+#### Scenario: A coordinate
+- **WHEN** `x=50%` is written at `float64` or at `float64 where finite`
+- **THEN** it SHALL be an error that offers `0.5` and the type `Percentage`
+- **AND** at `float32` it SHALL offer `0.5` and an alias of `float32` with `units { %=0.01 }`
+
+#### Scenario: The number inside a percentage case
+- **WHEN** a file writes `<Length.percent value=50% />` and the case is `percent { value: float64 } units { % }`
+- **THEN** it SHALL be an error that offers `50`, and `width=50%` at `Length` SHALL be `<Length.percent value=50 />`
+- **AND** at `relative { fraction: float64 } units { %=0.01 }` the error SHALL offer `0.5`
+
+#### Scenario: An opacity
+- **WHEN** `opacity=50%` is written at `type Opacity = float64 where in 0.0..=1.0 units { %=0.01 }`
+- **THEN** the value SHALL be 0.5
+
+#### Scenario: A range alone is not enough
+- **WHEN** `opacity=50%` is written at `float64 where in 0.0..=1.0`
+- **THEN** it SHALL be an error
+
+#### Scenario: A rate above one
+- **WHEN** `growth=150%` is written at `type Rate = float64 units { %=0.01 }`
+- **THEN** the value SHALL be 1.5
+
+#### Scenario: Out of range
+- **WHEN** `opacity=150%` is written at that `Opacity`
+- **THEN** the `constraint-violation` SHALL say that 150% is 1.5
+
+## MODIFIED Requirements
+
+### Requirement: The site's type gives a suffix its meaning
+A suffixed literal SHALL be resolved against the item type its site expects, and never against
+lexical scope. A suffix SHALL resolve whether or not the type that defines it is imported. The site's
+type SHALL reach a literal through parentheses, a negation at a number, list items, the bounds of a range, the branches of
+`if` and match, the body of `for`, both sides of `??`, a block's result and a function's declared
+result. The type of the whole expression SHALL then be what it would be had each literal been
+written as the value it resolves to.
+
+A site that expects no type, `object`, or a type variable nothing has decided SHALL report every suffix,
+`%` included, asking for a type. A site typed by one case of a
+union SHALL accept that case's units. At any other site that is neither numeric nor a union, a string
+or a record included, a suffixed literal SHALL be an error that names the site's type; at a `string`
+site it SHALL suggest quotes.
+
+#### Scenario: No import is needed
+- **WHEN** a property's type is a union from a library the file does not import by name
+- **THEN** `width=12px` SHALL resolve to that union's case that lists `px`
+
+#### Scenario: A sequence
+- **WHEN** `columns` has type `Track+` and `Track` has a case `fr { value: float64 } units { fr }`
+- **THEN** `columns={1fr 2fr}` SHALL be the two `Track.fr` values 1 and 2
+
+#### Scenario: A branch
+- **WHEN** a file writes `width={if wide { 50% } else { 12px }}` at a `Length` site
+- **THEN** each branch SHALL resolve against `Length`
+
+#### Scenario: A loop and a range
+- **WHEN** a file writes `columns={for c in cols { 1fr }}` at a `Track+` site and, with `type Seconds = float64 units { ms s=1000 }`, `{0s..1.5s}` at a `<Range T=Seconds/>` site
+- **THEN** each item SHALL be `Track.fr` with 1, and the range SHALL run from 0 to 1500
+
+#### Scenario: Text
+- **WHEN** a string-typed property is written `label=50%`
+- **THEN** the error SHALL suggest `label="50%"`
+
+#### Scenario: No type
+- **WHEN** a file contains `let half = 50%` and `let gap = 12px`
+- **THEN** `50%` and `12px` SHALL each be reported, asking for a type annotation, with `Percentage` named for the first
+
+### Requirement: A `units` clause lists suffixes and their factors
+A `units { … }` clause SHALL list one or more units, each a name of ASCII letters or `%`, optionally
+followed by `=` and a factor. A factor SHALL be a positive numeric literal: how many of the stored
+number one of that unit is. A unit with no factor SHALL have the factor 1, except that `%` in the clause of a numeric alias SHALL have
+an explicit factor; without one it SHALL be an error that offers `%=0.01`, for a type that stores a
+fraction, and `%=1`, for one that stores the percentage. An empty clause, a
+repeated name and a factor that is not positive SHALL be errors, as SHALL a unit that a case and the type
+of its field both list with different factors. `units` SHALL remain usable as a
+name.
+
+#### Scenario: A factor may be left out
+- **WHEN** two aliases of `float64` declare `units { ms s=1000 }` and `units { ms=1 s=1000 }`
+- **THEN** the two clauses SHALL mean the same
+
+#### Scenario: A percentage without a factor
+- **WHEN** a file declares `type TaxRate = float64 units { % }`
+- **THEN** the clause SHALL be an error that offers `%=0.01` and `%=1`
+- **AND** `percent { value: float64 } units { % }` in a union SHALL be accepted
+
+#### Scenario: A case and its field disagree
+- **WHEN** a case is `relative { fraction: Rate } units { % }` and `Rate` has `units { %=0.01 }`
+- **THEN** the clause SHALL be an error, since `50%` would be 50 at the union and 0.5 at the field
+
+#### Scenario: A field named units
+- **WHEN** a record or a union case declares a field `units: GradientUnits`
+- **THEN** it SHALL parse as a field
+
+### Requirement: Conversion is exact and rounded at most once
+The converted number SHALL be computed exactly in decimal. A result that is a whole number SHALL
+follow the rules of a plain integer literal at the site: exactness at a floating-point type and range
+at an integer type, with their existing diagnostics. Any other result SHALL be rounded once to the
+site's floating-point type. A suffixed literal SHALL so equal the plain literal that spells its
+result.
+
+#### Scenario: Percentages equal their decimals
+- **WHEN** `7%` and `0.07`, or `33.3%` and `0.333`, are written at a `float64` or `float32` alias with `units { %=0.01 }`
+- **THEN** each pair SHALL be equal
+
+#### Scenario: A whole number out of range
+- **WHEN** `9999999999KB` is written at an `int32` alias with `units { B KB=1024 }`
+- **THEN** it SHALL be reported as `integer-literal-out-of-range`
+
+### Requirement: Suffixes work beside operators
+Beside `*` and `/`, `n%` SHALL be the fraction n divided by 100, whatever units the other operand's
+type declares, and any other suffix SHALL be an error. In a chain of `+` and `-`
+that is such an operand, `n%` SHALL be the same fraction when every other operand is a numeric literal or
+a percentage. This SHALL reach through the forms that a site's type reaches through. An operand that is
+such a form with a value whose type declares units, as `discount ?? 20%` can be, SHALL instead read its
+suffixes by those units.
+
+Where a site's type gives `%` another meaning, a percentage SHALL NOT be read as hundredths: in the
+arithmetic written there, through those forms and nested operators, each such percentage, whether it scales
+or is added to a fraction, SHALL be an error
+that says how to write the number. Such a type is a union with a case that lists `%`, a numeric type that
+lists `%` with a factor other than 0.01, or the type of the field of a case that lists `%`, whether the case
+is written as an element or by position. A case that
+lists `%=0.01` gives it no other meaning at its field, nor at its union when it is the implicit case. An
+argument of a call and a value read by name SHALL be judged at their own sites only.
+
+In `+`, `-` and the remainder, a suffixed literal SHALL take the units of the other operand. In a
+chain of `+` and `-`, parentheses included, every suffixed operand SHALL take the units of the first
+operand, from the left, whose type declares any, or, when none does, those of the type the whole
+chain's site expects. An operand that is `if`, match, `??`, a negation or another of the forms counts by the values in it, whether or
+not it holds a suffixed literal; a product, a remainder and a range don't count. In an ordering or equality comparison it SHALL take the type of the other side,
+which for equality MAY be a union or a range; where that is a number without units, it SHALL take the units of
+the first value in the other side's sum or form that has any. Between numbers, a side that is itself such a
+form SHALL be read by its own value first. Where both sides of an equality hold suffixed literals and no
+number among their values has units, a union, a range or a record declared with `( )` among those values SHALL
+give both sides their type; two ranges that are both written there, as in
+`{(0%..half) == (0%..half)}`, have none and SHALL be errors. An operand of unknown type, a call of an
+undefined function included, SHALL be reported alone, with no error about a suffix beside it. A type's units SHALL apply there as at a site: a suffix that they do not
+list is an error, `%` included, and where there are no units at all every suffix is an error.
+
+Beside a string in `+`, a suffixed literal SHALL be an error that suggests writing it in the text.
+
+#### Scenario: Scaling by a percentage
+- **WHEN** `space` is 16 at a type with `units { px }`
+- **THEN** `{space * 50%}` SHALL be 8
+
+#### Scenario: Scaling by a sum
+- **WHEN** `price` is 50 at `float64`
+- **THEN** `{price * (1 - 20%)}` and `{price * if member { 1 - 20% } else { 1 }}`, with `member` true, SHALL be 40
+- **AND** `{(price + 10%) * 2}` SHALL be an error that says `float64` lists no `%`
+
+#### Scenario: Scaling where a percentage means something else
+- **WHEN** `part` is a `float64` and a file writes `{part * 100%}` at a type with `units { %=2.55 }`, or `<Length.percent value={part * 100%} />` where that case lists `%`
+- **THEN** each SHALL be an error
+- **AND** `{part * 50%}` SHALL be accepted at `float64`, at a type with `units { px }` and at one with `units { %=0.01 }`
+
+#### Scenario: Adding to a fraction where a percentage means something else
+- **WHEN** `half` is 0.5 at a type with `units { %=0.01 }` and a file writes `width={half + 10%}` at a union with a case that lists `%`, or `{half + 10%}` at a type with `units { %=2.55 }`
+- **THEN** each SHALL be an error
+
+#### Scenario: A default beside an operator
+- **WHEN** `discount?` has a type with `units { %=0.01 }` and `channel?` one with `units { %=2.55 }`
+- **THEN** in `{price * (1 - (discount ?? 20%))}` and `{(discount ?? 0) + 20%}` the literal SHALL be 0.2, and in `{2 * (channel ?? 20%)}` it SHALL be 51
+- **AND** `{(channel ?? 20%) >= 50%}` SHALL compare with 127.5, and `{(discount + 10%) > 50%}`, with `discount` present, with 0.5
+
+#### Scenario: Comparing ranges
+- **WHEN** `r` is a `<Range T=Duration/>` and `d` a `Duration`
+- **THEN** `{r == (0s..d)}`, `{(0s..d) == r}` and, with `r` optional, `{(r ?? (0s..d)) == (0s..1.5s)}` SHALL read the bounds as `Duration`s
+
+#### Scenario: A negated sum
+- **WHEN** `price` is 50 at `float64`
+- **THEN** `{price * -(1 - 20%)}` SHALL be -40
+
+#### Scenario: A sum of written numbers with no type
+- **WHEN** a file writes `let keep = {1 - 20%}`
+- **THEN** the error SHALL ask for a type and offer `0.2`
+
+#### Scenario: A sum with units inside a product
+- **WHEN** `channel` is 200 at a type with `units { %=2.55 }`
+- **THEN** `{(channel - 20%) * 2}` SHALL be 298
+
+#### Scenario: Adding a percentage to a number without units
+- **WHEN** `n` is a `float64` and a file writes `{n + 10%}` or `{n > 50%}`
+- **THEN** each SHALL be an error that says `float64` lists no `%`
+
+#### Scenario: Adding a percentage to a length
+- **WHEN** `fontSize` has a type with `units { px }`
+- **THEN** `{fontSize + 50%}` SHALL be an error that lists `px`
+
+#### Scenario: Adding a percentage to a fraction
+- **WHEN** `opacity` is 0.5 at `float64 where in 0.0..=1.0 units { %=0.01 }`, declared as an alias
+- **THEN** `{opacity + 10%}` SHALL be 0.6 and `{opacity == 50%}` SHALL be `true`
+
+#### Scenario: Comparing at a type with its own percentages
+- **WHEN** `channel` is 200 at a type with `units { %=2.55 }`
+- **THEN** `{channel > 50%}` SHALL compare it with 127.5
+
+#### Scenario: A chain
+- **WHEN** `d` is a `Duration` of 200
+- **THEN** `{d + 1s + 50ms}` and `{d + (1s + 50ms)}` SHALL be 1250, and `{d > 1s}` SHALL be `false`
+
+#### Scenario: A chain of literals takes the site's units
+- **WHEN** `{1s + 50ms}` is written at a `Duration` site
+- **THEN** it SHALL be 1050
+
+#### Scenario: No units to read
+- **WHEN** `n` is a `float64` and a file writes `{n + 1s}` where no type is expected
+- **THEN** the error SHALL say that `float64` declares no units

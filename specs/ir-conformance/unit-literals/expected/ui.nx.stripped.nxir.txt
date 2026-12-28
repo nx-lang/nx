@@ -1,4 +1,4 @@
-module ui.nx fingerprint 14211812603020846579
+module ui.nx fingerprint 5876874831732441412
 requires constraints-v1
 entrypoints functions [] components []
 
@@ -16,6 +16,8 @@ union Track
     pixels: int32 required
 
 alias Duration
+
+alias Opacity
 
 record Box
   width: Length = <Length.percent value=100.0 />

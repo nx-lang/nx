@@ -9,7 +9,7 @@
 
 use super::{ContextualResolution, InferenceContext, UnionEntry};
 use crate::semantics::is_object_type;
-use crate::ty::{Occurrence, Primitive, Type, UnionCaseType, UnionType};
+use crate::ty::{Interval, Occurrence, Primitive, Type, UnionCaseType, UnionType};
 use crate::units::{list_names, Decimal, Units};
 use nx_diagnostics::TextSpan;
 use nx_hir::ast::{self, BinOp, Literal, OrderedFloat};
@@ -18,11 +18,11 @@ use nx_hir::{ExprId, Item, Name, UnionCaseDef, UnitsClause};
 /// What a place where a suffixed literal is written says about its suffix.
 #[derive(Debug, Clone)]
 pub(super) enum UnitSite {
-    /// Nothing is expected: a percentage is a fraction, and no other suffix means anything.
+    /// Nothing is expected, so no suffix means anything.
     Untyped,
     /// A value of this item type is expected.
     Type(Type),
-    /// An operand of `*` or `/`, which a percentage scales.
+    /// An operand of `*` or `/`, which a percentage scales, or a sum of numbers that is one.
     Scaling(BinOp),
     /// An operand beside a value of this type, which declares no units.
     Beside(Type),
@@ -30,13 +30,58 @@ pub(super) enum UnitSite {
     Text,
     /// An operand of a sum written where `union` is expected, whose implicit case holds the sum in
     /// a field of type `field_ty`, which declares no units.
-    Summand { union: String, field_ty: Type },
+    /// `None` when the union has no implicit case, so that it can't hold the sum.
+    Summand {
+        union: String,
+        field_ty: Option<Type>,
+    },
+}
+
+/// A number written without `%` where the prelude's `Percentage` is expected, or a type built on it.
+#[derive(Debug)]
+pub(super) struct UnsuffixedPercentage {
+    /// The number written.
+    value: Decimal,
+    /// The constraints its value has to satisfy.
+    constraints: Vec<(Primitive, Interval)>,
+    /// How to write the percentage where another case of the expected union takes `%`: the start of
+    /// an element, up to its value.
+    written_out: Option<String>,
+}
+
+impl UnsuffixedPercentage {
+    /// The warning, or `None` when no percentage it could be is accepted there.
+    fn message(&self) -> Option<String> {
+        let Self { value, .. } = self;
+        let accepted = |value: &Decimal| {
+            self.constraints.iter().all(|(base, interval)| {
+                super::constraints::constant_satisfies(value.to_f64(), *base, interval)
+            })
+        };
+        let written = |percentage: &Decimal| match &self.written_out {
+            Some(start) => format!("`{start}{percentage}% />`"),
+            None => format!("`{percentage}%`"),
+        };
+        let hundredfold = value.times(&Decimal::parse("100")?);
+        let same = accepted(value).then(|| written(&hundredfold));
+        // `20` is likelier to be meant as `20%`, while `0.2` hardly ever is `0.2%`.
+        let meant = (value.to_f64().abs() >= 1.0 && accepted(&value.times(&Decimal::percent())))
+            .then(|| format!("{} if that is what you mean", written(value)));
+        let advice = [same, meant].into_iter().flatten().collect::<Vec<_>>();
+        if advice.is_empty() {
+            return None;
+        }
+        Some(format!(
+            "`{value}` is {hundredfold}% here; write {}",
+            advice.join(", or ")
+        ))
+    }
 }
 
 /// What a suffixed literal resolved to, for the rewrite after checking and for editors.
 #[derive(Debug, Clone, PartialEq)]
 pub struct UnitLiteral {
-    /// How many of the stored number one of the unit is: 0.01 for a percentage read as a fraction.
+    /// How many of the stored number one of the unit is: 0.01 for a percentage that scales.
     pub factor: Decimal,
     /// The number the literal stands for: what was written times the factor.
     pub value: Decimal,
@@ -147,6 +192,21 @@ impl InferenceContext<'_> {
                 let site = self.chain_site(expr, site);
                 self.resolve_additive(expr, &site)
             }
+            ast::Expr::UnaryOp {
+                op,
+                expr: operand,
+                span,
+            } => {
+                // Only a number can be negated, so no other type reaches the operand.
+                let site = match site {
+                    UnitSite::Type(ty) if !ty.is_error() && ty.numeric_item().is_none() => {
+                        &UnitSite::Untyped
+                    }
+                    _ => site,
+                };
+                let operand_ty = self.resolve_units(operand, site).unconstrained();
+                self.infer_unop(op, &operand_ty, span)
+            }
             // No other form is left pending.
             _ => Type::Error,
         };
@@ -166,10 +226,315 @@ impl InferenceContext<'_> {
     /// `ty`, the type inference gave `expr`, or what `expr` is at a site expecting `expected` when
     /// it was still pending.
     pub(super) fn settled_at(&mut self, expr: ExprId, ty: Type, expected: &Type) -> Type {
-        if ty == Type::PendingUnits {
-            self.resolve_units(expr, &Self::unit_site(expected))
+        let case_percent = self.percent_case_values.get(&expr).cloned();
+        let ty = if ty == Type::PendingUnits {
+            let outer = std::mem::replace(&mut self.case_percent, case_percent.clone());
+            let ty = self.resolve_units(expr, &Self::unit_site(expected));
+            self.case_percent = outer;
+            ty
         } else {
             ty
+        };
+        self.note_missing_percent(expr, expected);
+        let percent = match case_percent {
+            Some(factor) => (factor != Decimal::percent())
+                .then(|| "the value is itself a percentage".to_string()),
+            None => {
+                let item = expected.item().clone();
+                let number = self.prelude_range_argument(&item).unwrap_or(item);
+                Self::own_percent(&number)
+            }
+        };
+        match percent {
+            Some(meaning) if self.report_scaling(expr, &meaning, None) => Type::Error,
+            _ => ty,
+        }
+    }
+
+    /// Notes each number other than 0 that `expr` writes without `%` where `expected` is the
+    /// prelude's `Percentage`, or a type built on it, for [`Self::report_missing_percents`].
+    ///
+    /// <para>`discount=20` reads as 20% and would be 2000%. Only a number that is itself the value
+    /// is one: a number in arithmetic may be a count, as in `used / 40`.</para>
+    pub(super) fn note_missing_percent(&mut self, expr: ExprId, expected: &Type) {
+        self.note_missing_percent_in_case(expr, expected, None);
+    }
+
+    /// Like [`Self::note_missing_percent`], for the implicit case's field of a union. Where another
+    /// case takes `%`, `written_out` is the start of the implicit case as an element, up to the
+    /// field's value.
+    pub(super) fn note_missing_percent_in_case(
+        &mut self,
+        expr: ExprId,
+        expected: &Type,
+        written_out: Option<String>,
+    ) {
+        let item = expected.item();
+        let bounds = self.prelude_range_argument(item);
+        let number_ty = bounds.as_ref().unwrap_or(item);
+        if number_ty.units().expects_percent() {
+            self.note_unsuffixed_numbers(expr, number_ty.constraint(), written_out);
+        }
+    }
+
+    /// Like [`Self::note_missing_percent`], for the fallbacks in `operand`, which is written in a
+    /// calculation or a comparison and reads its suffixes at `site`: the 20 of
+    /// `price * (1 - (discount ?? 20))` stands in for a percentage.
+    ///
+    /// <para>Elsewhere the type expected of the value decides what `20%` would be.</para>
+    fn note_missing_percent_in_fallbacks(&mut self, operand: ExprId, site: &UnitSite) {
+        let UnitSite::Type(ty) = site else {
+            return;
+        };
+        let units = ty.units();
+        let percent = units.get("%").map(|unit| &unit.factor);
+        if percent != Some(&Decimal::percent()) {
+            return;
+        }
+        if let Some((op, lhs, rhs, _)) = self.additive_parts(operand) {
+            for (part, other) in [(lhs, rhs), (rhs, lhs)] {
+                // A `+` beside a string makes text, where no suffix has a meaning. A sum in it is
+                // a number first.
+                let makes_text = op == BinOp::Add && self.recorded_type(other) == Type::string();
+                if !makes_text || self.additive_parts(part).is_some() {
+                    self.note_missing_percent_in_fallbacks(part, site);
+                }
+            }
+            return;
+        }
+        match self.expr(operand) {
+            ast::Expr::BinaryOp { .. } | ast::Expr::Range { .. } => return,
+            ast::Expr::Coalesce { left, right, .. } => {
+                let (left, right) = (*left, *right);
+                if (self.recorded_type(left).item().units()).expects_percent() {
+                    // The left side's constraint is not the fallback's.
+                    self.note_unsuffixed_numbers(right, None, None);
+                }
+            }
+            _ => {}
+        }
+        for part in self.valued_parts(operand) {
+            self.note_missing_percent_in_fallbacks(part, site);
+        }
+    }
+
+    fn note_unsuffixed_numbers(
+        &mut self,
+        expr: ExprId,
+        constraint: Option<(Primitive, Interval)>,
+        written_out: Option<String>,
+    ) {
+        let mut numbers = Vec::new();
+        // A case written out can't be negated.
+        self.unsuffixed_numbers_in(expr, written_out.is_none(), &mut numbers);
+        for (number, value) in numbers {
+            let noted = self
+                .unsuffixed_percentages
+                .entry(number)
+                .or_insert_with(|| UnsuffixedPercentage {
+                    value,
+                    constraints: Vec::new(),
+                    written_out: None,
+                });
+            noted.constraints.extend(constraint);
+            if written_out.is_some() {
+                noted.written_out = written_out.clone();
+            }
+        }
+    }
+
+    /// Warns of the numbers [`Self::note_missing_percent`] found, once every type expected of each
+    /// is known.
+    ///
+    /// <para>What a warning says to write is accepted where the number is. A number no percentage
+    /// can replace is outside a type's constraint, which is reported already.</para>
+    pub(super) fn report_missing_percents(&mut self) {
+        let mut numbers: Vec<_> = std::mem::take(&mut self.unsuffixed_percentages)
+            .into_iter()
+            .map(|(number, noted)| (self.expr_span(number), noted))
+            .collect();
+        numbers.sort_by_key(|(span, _)| span.start());
+        for (span, noted) in numbers {
+            if let Some(message) = noted.message() {
+                self.warn("percentage-without-unit", message, span);
+            }
+        }
+    }
+
+    /// The plain numbers other than 0 that `expr` can have as its value, negated ones included.
+    /// Without `negated_forms`, a minus counts only right before a number, not as in `-(p ?? 0.2)`.
+    fn unsuffixed_numbers_in(
+        &self,
+        expr: ExprId,
+        negated_forms: bool,
+        found: &mut Vec<(ExprId, Decimal)>,
+    ) {
+        let written = |expr, sign: &str| match self.expr(expr) {
+            // One a `float64` can't hold is an error of its own.
+            ast::Expr::Literal(Literal::Int(value)) => Primitive::Float64
+                .represents_integer_exactly(*value)
+                .then(|| format!("{sign}{value}")),
+            ast::Expr::Literal(Literal::Float(value)) => Some(format!("{sign}{}", value.0)),
+            _ => None,
+        };
+        let number = match self.expr(expr) {
+            ast::Expr::UnaryOp {
+                op: ast::UnOp::Neg,
+                expr: operand,
+                ..
+            } => written(*operand, "-"),
+            _ => written(expr, ""),
+        };
+        if let Some(value) = number.and_then(|number| Decimal::parse(&number)) {
+            if value.to_f64() != 0.0 {
+                found.push((expr, value));
+            }
+            return;
+        }
+        let is_skipped = match self.expr(expr) {
+            ast::Expr::BinaryOp { .. } => true,
+            ast::Expr::UnaryOp { .. } => !negated_forms,
+            _ => false,
+        };
+        if !is_skipped {
+            for part in self.valued_parts(expr) {
+                self.unsuffixed_numbers_in(part, negated_forms, found);
+            }
+        }
+    }
+
+    /// Whether `Percentage` in this module is the prelude's.
+    fn has_prelude_percentage(&self) -> bool {
+        self.type_aliases
+            .get(&Name::new(nx_hir::PRELUDE_PERCENTAGE_NAME))
+            .is_some_and(|alias| alias.origin.module_identity() == nx_hir::PRELUDE_MODULE_IDENTITY)
+    }
+
+    /// What `%` means at the numeric type `ty`, when it lists one that is not a hundredth.
+    pub(super) fn own_percent(ty: &Type) -> Option<String> {
+        let factor = ty.units().get("%")?.factor.clone();
+        let whole = Decimal::parse("100")?.times(&factor);
+        (factor != Decimal::percent()).then(|| format!("100% is {whole}"))
+    }
+
+    /// What one `%` is of the number that `case` stores, when it lists `%`.
+    pub(super) fn percent_of_case(case: &UnionCaseDef) -> Option<Decimal> {
+        let units = Units::from_defs(&case.units.as_ref()?.units);
+        units.get("%").map(|unit| unit.factor.clone())
+    }
+
+    /// Reports each percentage read as hundredths in `expr`, which is written where `%` has another
+    /// meaning, since `meaning`. `case` is how to write a computed percentage there. False when
+    /// there is none.
+    ///
+    /// <para>The walk goes through arithmetic and the forms a site's type reaches through. An
+    /// argument, a condition and a value read by name have sites of their own.</para>
+    pub(super) fn report_scaling(
+        &mut self,
+        expr: ExprId,
+        meaning: &str,
+        case: Option<&str>,
+    ) -> bool {
+        // For the same reason, a number in it is not one to write with `%`.
+        self.forget_missing_percents(expr);
+        let mut literals = Vec::new();
+        self.fraction_percentages_in(expr, &mut literals);
+        for literal in &literals {
+            let Some(UnitLiteral { value, .. }) = self.unit_literals.remove(literal) else {
+                continue;
+            };
+            self.fraction_percentages.remove(literal);
+            self.rejected_unit_literals.insert(*literal);
+            let written = self.suffixed_text(*literal);
+            let span = self.expr_span(*literal);
+            let case = case.map_or_else(String::new, |case| {
+                format!("; for a percentage, write the case, as in `{case}`")
+            });
+            self.error(
+                "unit-literal-type-mismatch",
+                format!(
+                    "`{written}` would be the number {value} here, and since {meaning}, it could be \
+                     meant as either; for the number, write `{value}`{case}"
+                ),
+                span,
+            );
+        }
+        !literals.is_empty()
+    }
+
+    fn forget_missing_percents(&mut self, expr: ExprId) {
+        self.unsuffixed_percentages.remove(&expr);
+        for part in self.valued_parts(expr) {
+            self.forget_missing_percents(part);
+        }
+    }
+
+    fn suffixed_text(&self, expr: ExprId) -> String {
+        match self.expr(expr) {
+            ast::Expr::SuffixedLiteral { number, unit, .. } => format!("{number}{unit}"),
+            _ => String::new(),
+        }
+    }
+
+    fn fraction_percentages_in(&self, expr: ExprId, found: &mut Vec<ExprId>) {
+        if self.fraction_percentages.contains(&expr) {
+            found.push(expr);
+            return;
+        }
+        for part in self.valued_parts(expr) {
+            self.fraction_percentages_in(part, found);
+        }
+    }
+
+    /// The parts that make up the value of `expr`: the operands of arithmetic, and what a site's
+    /// type reaches in a form. Empty for any other expression.
+    fn valued_parts(&self, expr: ExprId) -> Vec<ExprId> {
+        match self.expr(expr) {
+            ast::Expr::BinaryOp {
+                lhs,
+                op: BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod,
+                rhs,
+                ..
+            } => vec![*lhs, *rhs],
+            ast::Expr::UnaryOp {
+                op: ast::UnOp::Neg,
+                expr,
+                ..
+            } => vec![*expr],
+            ast::Expr::If {
+                then_branch,
+                else_branch,
+                ..
+            } => std::iter::once(*then_branch).chain(*else_branch).collect(),
+            ast::Expr::Match {
+                arms, else_branch, ..
+            } => arms
+                .iter()
+                .map(|arm| arm.body)
+                .chain(*else_branch)
+                .collect(),
+            ast::Expr::Array { elements, .. } => elements.clone(),
+            ast::Expr::Coalesce { left, right, .. } => vec![*left, *right],
+            ast::Expr::Range { start, end, .. } => vec![*start, *end],
+            ast::Expr::For { body, .. }
+            | ast::Expr::Provide { body, .. }
+            | ast::Expr::Let { body, .. } => vec![*body],
+            ast::Expr::Block {
+                expr: Some(result), ..
+            } => vec![*result],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether `expr` is made of written numbers alone, as `1 - 20%` is.
+    fn is_written_number(&self, expr: ExprId) -> bool {
+        match self.expr(expr) {
+            ast::Expr::Literal(Literal::Int(_) | Literal::Float(_))
+            | ast::Expr::SuffixedLiteral { .. } => true,
+            _ => {
+                let parts = self.valued_parts(expr);
+                !parts.is_empty() && parts.iter().all(|part| self.is_written_number(*part))
+            }
         }
     }
 
@@ -265,11 +630,15 @@ impl InferenceContext<'_> {
     ) -> Type {
         if matches!(op, BinOp::Add | BinOp::Sub) {
             let ty = self.infer_additive(expr);
-            return match self.chain_units(expr) {
-                Some(units) if ty == Type::PendingUnits => {
-                    self.resolve_additive(expr, &UnitSite::Type(units))
-                }
-                _ => ty,
+            let Some(units) = self.chain_units(expr) else {
+                return ty;
+            };
+            let site = UnitSite::Type(units);
+            self.note_missing_percent_in_fallbacks(expr, &site);
+            return if ty == Type::PendingUnits {
+                self.resolve_additive(expr, &site)
+            } else {
+                ty
             };
         }
 
@@ -287,8 +656,10 @@ impl InferenceContext<'_> {
             self.hint_at_hidden_cases(lhs, &rhs_ty, None);
             self.hint_at_hidden_cases(rhs, &lhs_ty, None);
         }
-        let lhs_site = Self::operand_site(op, &rhs_ty);
-        let rhs_site = Self::operand_site(op, &lhs_ty);
+        let lhs_site = self.operand_site(op, lhs, rhs);
+        let rhs_site = self.operand_site(op, rhs, lhs);
+        self.note_missing_percent_in_fallbacks(lhs, &lhs_site);
+        self.note_missing_percent_in_fallbacks(rhs, &rhs_site);
         let lhs_ty = self.resolve_units_of(lhs, lhs_ty, &lhs_site);
         let rhs_ty = self.resolve_units_of(rhs, rhs_ty, &rhs_site);
         self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span)
@@ -302,17 +673,60 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// What the operand of `op` beside one of type `other` reads its suffix by.
-    fn operand_site(op: BinOp, other: &Type) -> UnitSite {
-        let item = other.item();
-        match op {
-            BinOp::Mul | BinOp::Div => UnitSite::Scaling(op),
-            _ if *other == Type::PendingUnits => UnitSite::Untyped,
-            BinOp::And | BinOp::Or => UnitSite::Untyped,
-            _ if item.is_error() => UnitSite::Type(Type::Error),
-            _ if !item.units().is_empty() => UnitSite::Type(item.clone()),
-            BinOp::Eq | BinOp::Ne if item.numeric_item().is_none() => Self::unit_site(item),
-            _ => UnitSite::Beside(item.clone()),
+    /// What `operand` of `op`, beside `other`, reads its suffixes by. Both have been inferred, and
+    /// neither resolved.
+    ///
+    /// <para>A form with a value whose type declares units, as `discount ?? 20%`, reads them by
+    /// that type. In a comparison only a number does: beside a union or a range, the other operand
+    /// decides.</para>
+    fn operand_site(&self, op: BinOp, operand: ExprId, other: ExprId) -> UnitSite {
+        let other_ty = self.recorded_type(other);
+        let item = other_ty.item();
+        let pending = other_ty == Type::PendingUnits;
+        let is_number = pending || item.numeric_item().is_some();
+        let scales = matches!(op, BinOp::Mul | BinOp::Div);
+
+        if scales || is_number {
+            if let Some(units) = self.chain_units(operand) {
+                return UnitSite::Type(units);
+            }
+        }
+        if scales {
+            return UnitSite::Scaling(op);
+        }
+        if matches!(op, BinOp::And | BinOp::Or) {
+            return UnitSite::Untyped;
+        }
+        let is_equality = matches!(op, BinOp::Eq | BinOp::Ne);
+        if !is_number {
+            return match item {
+                Type::Error => UnitSite::Type(Type::Error),
+                _ if is_equality => Self::unit_site(item),
+                _ => UnitSite::Beside(item.clone()),
+            };
+        }
+        if let Some(units) = self.chain_units(other) {
+            return UnitSite::Type(units);
+        }
+        if pending && is_equality {
+            let has_cases_or_bounds = |_, ty: &Type| {
+                matches!(ty, Type::Union(_) | Type::UnionCase(_))
+                    || self.positional_site(ty)
+                    || self.prelude_range_argument(ty).is_some()
+            };
+            let value = self
+                .first_operand(operand, &has_cases_or_bounds)
+                .or_else(|| self.first_operand(other, &has_cases_or_bounds));
+            if let Some(ty) = value {
+                return Self::unit_site(&ty);
+            }
+        }
+        if self.has_unknown_operand(operand) || self.has_unknown_operand(other) {
+            UnitSite::Type(Type::Error)
+        } else if pending {
+            UnitSite::Untyped
+        } else {
+            UnitSite::Beside(item.clone())
         }
     }
 
@@ -329,20 +743,42 @@ impl InferenceContext<'_> {
     }
 
     /// The type of the first operand of a `+` and `-` chain, from the left, that `wanted` accepts.
-    fn first_operand(&self, expr: ExprId, wanted: &dyn Fn(&Type) -> bool) -> Option<Type> {
-        match self.additive_parts(expr) {
-            Some((_, lhs, rhs, _)) => self
-                .first_operand(lhs, wanted)
-                .or_else(|| self.first_operand(rhs, wanted)),
-            None => {
-                let ty = self.env.get_expr_type(expr)?.item();
-                wanted(ty).then(|| ty.clone())
-            }
+    ///
+    /// <para>A form counts by the values in it when its own type isn't accepted: the units of
+    /// `discount` are lost in the type of `discount ?? 0`. A product has none, and the bounds of a
+    /// range have a type of their own.</para>
+    fn first_operand(&self, expr: ExprId, wanted: &dyn Fn(ExprId, &Type) -> bool) -> Option<Type> {
+        let ty = self.env.get_expr_type(expr)?;
+        let is_sum = self.additive_parts(expr).is_some();
+        if !is_sum && wanted(expr, ty.item()) {
+            return Some(ty.item().clone());
         }
+        let parts = match self.expr(expr) {
+            ast::Expr::Range { .. } => Vec::new(),
+            ast::Expr::BinaryOp { .. } if !is_sum => Vec::new(),
+            _ => self.valued_parts(expr),
+        };
+        parts
+            .into_iter()
+            .find_map(|part| self.first_operand(part, wanted))
+    }
+
+    /// Whether `expr` holds an operand of unknown type, which may declare units: one already
+    /// reported, or a name that no value or function has.
+    fn has_unknown_operand(&self, expr: ExprId) -> bool {
+        let is_unknown = |operand, ty: &Type| {
+            ty.is_error()
+                || (*ty == Type::PendingUnits
+                    && matches!(
+                        self.expr(operand),
+                        ast::Expr::Ident(_) | ast::Expr::Call { .. }
+                    ))
+        };
+        self.first_operand(expr, &is_unknown).is_some()
     }
 
     fn chain_units(&self, expr: ExprId) -> Option<Type> {
-        self.first_operand(expr, &|ty| !ty.units().is_empty())
+        self.first_operand(expr, &|_, ty| !ty.units().is_empty())
     }
 
     /// What the literals of a chain whose operands declare no units read their suffixes by, when
@@ -351,12 +787,31 @@ impl InferenceContext<'_> {
         match site {
             UnitSite::Type(ty) if ty.is_error() || !ty.units().is_empty() => site.clone(),
             // An operand of unknown type may declare units, so its chain is not said to have none.
-            _ if self.first_operand(expr, &Type::is_error).is_some() => UnitSite::Type(Type::Error),
+            _ if self.has_unknown_operand(expr) => UnitSite::Type(Type::Error),
             UnitSite::Type(ty) if ty.numeric_item().is_some() => UnitSite::Beside(ty.clone()),
+            // In a product, `1 - 20%` is a fraction. Beside a value, `price + 10%` is not.
+            UnitSite::Scaling(_) if self.is_written_number(expr) => site.clone(),
             UnitSite::Beside(_) | UnitSite::Summand { .. } => site.clone(),
-            _ => self
-                .first_operand(expr, &|ty| ty.numeric_item().is_some())
-                .map_or(UnitSite::Untyped, UnitSite::Beside),
+            _ => {
+                // The type of a written number is not one its author wrote.
+                let beside = self.first_operand(expr, &|operand, ty| {
+                    ty.numeric_item().is_some() && !self.is_written_number(operand)
+                });
+                match (beside, site) {
+                    (Some(ty), _) => UnitSite::Beside(ty),
+                    (None, UnitSite::Type(union @ (Type::Union(_) | Type::UnionCase(_))))
+                        if !matches!(union, Type::Union(_))
+                            || !self.listed_units(union).is_empty() =>
+                    {
+                        UnitSite::Summand {
+                            union: union.to_string(),
+                            field_ty: None,
+                        }
+                    }
+                    (None, UnitSite::Type(_)) if self.is_written_number(expr) => site.clone(),
+                    _ => UnitSite::Untyped,
+                }
+            }
         }
     }
 
@@ -404,6 +859,12 @@ impl InferenceContext<'_> {
             .and_then(|number| self.read_suffix(&number, unit, &written, span, site));
         match resolved {
             Some(literal) => {
+                if unit.as_str() == "%"
+                    && literal.factor == Decimal::percent()
+                    && matches!(literal.meaning, UnitMeaning::Number(_))
+                {
+                    self.fraction_percentages.insert(expr);
+                }
                 self.unit_literals.insert(expr, literal);
             }
             None => {
@@ -424,18 +885,29 @@ impl InferenceContext<'_> {
         site: &UnitSite,
     ) -> Option<UnitLiteral> {
         let is_percent = unit.as_str() == "%";
-        let fraction = Decimal::percent();
+        let fraction = number.times(&Decimal::percent());
         let ty = match site {
             UnitSite::Type(ty) => ty,
-            UnitSite::Untyped | UnitSite::Scaling(_) | UnitSite::Beside(_) if is_percent => {
-                return self.number_at(number, fraction, &Type::float64(), written, span);
+            UnitSite::Scaling(_) if is_percent => {
+                let factor = Decimal::percent();
+                return self.number_at(number, factor, &Type::float64(), written, span);
             }
             UnitSite::Untyped => {
+                let such_as = if is_percent && self.has_prelude_percentage() {
+                    format!(", such as `{}`", nx_hir::PRELUDE_PERCENTAGE_NAME)
+                } else {
+                    String::new()
+                };
+                let plain = if is_percent {
+                    format!(", or write `{fraction}`")
+                } else {
+                    String::new()
+                };
                 self.error(
                     "unit-literal-without-type",
                     format!(
                         "Nothing here says what `{unit}` means in `{written}`; add a type \
-                         annotation, naming a type that declares `{unit}` in its `units`"
+                         annotation, naming a type that declares `{unit}` in its `units`{such_as}{plain}"
                     ),
                     span,
                 );
@@ -453,6 +925,24 @@ impl InferenceContext<'_> {
                 );
                 return None;
             }
+            UnitSite::Beside(other) if is_percent && other.numeric_item().is_some() => {
+                let plain = if let Some(factor) = &self.case_percent {
+                    percentage_without_suffix(&number.times(factor))
+                } else if other.numeric_item().is_some_and(|base| base.is_float()) {
+                    format!("; for the number {fraction}, write `{fraction}`")
+                } else {
+                    String::new()
+                };
+                self.error(
+                    "unknown-unit",
+                    format!(
+                        "`{written}` takes the units of the value beside it, and `{other}` lists \
+                         no `%`{plain}"
+                    ),
+                    span,
+                );
+                return None;
+            }
             UnitSite::Beside(other) => {
                 self.error(
                     "unknown-unit",
@@ -465,12 +955,14 @@ impl InferenceContext<'_> {
                 return None;
             }
             UnitSite::Summand { union, field_ty } => {
+                let result = field_ty.as_ref().map_or_else(String::new, |ty| {
+                    format!(", and the result is a `{ty}`, which declares no units")
+                });
                 self.error(
                     "unknown-unit",
                     format!(
-                        "`{written}` cannot be part of a sum here: only on its own can a number \
-                         with a unit be a `{union}`, and the sum is a `{field_ty}`, which declares \
-                         no units"
+                        "`{written}` cannot be part of a calculation here: only on its own can a \
+                         number with a unit be a `{union}`{result}"
                     ),
                     span,
                 );
@@ -523,17 +1015,28 @@ impl InferenceContext<'_> {
         if let Some(unit) = units.get(unit.as_str()) {
             return self.number_at(number, unit.factor.clone(), ty, written, span);
         }
-        if units.is_empty() && base.is_float() && is_percent {
-            return self.number_at(number, fraction, ty, written, span);
-        }
-        let accepted = match (units.is_empty(), base.is_float()) {
-            (false, _) => format!("its units are {}", units.listed()),
-            (true, true) => "it declares no units, so it takes `%` alone, for a fraction".into(),
-            (true, false) => "it declares no units".into(),
+        let case_percent = self.case_percent.as_ref().filter(|_| is_percent);
+        let accepted = if let Some(factor) = case_percent {
+            percentage_without_suffix(&number.times(factor))
+        } else if !units.is_empty() {
+            format!("; its units are {}", units.listed())
+        } else if is_percent && base == Primitive::Float64 && self.has_prelude_percentage() {
+            format!(
+                "; for the number {fraction}, write `{fraction}`; if its values are percentages, \
+                 use the type `{}`",
+                nx_hir::PRELUDE_PERCENTAGE_NAME
+            )
+        } else if is_percent && base.is_float() {
+            format!(
+                "; for the number {fraction}, write `{fraction}`; if its values are fractions, \
+                 name a type that says so, as in `type Fraction = {base} units {{ %=0.01 }}`"
+            )
+        } else {
+            "; it declares no units".into()
         };
         self.error(
             "unknown-unit",
-            format!("`{ty}` has no unit `{unit}`, so it does not take `{written}`; {accepted}"),
+            format!("`{ty}` has no unit `{unit}`, so it does not take `{written}`{accepted}"),
             span,
         );
         None
@@ -761,17 +1264,23 @@ impl InferenceContext<'_> {
                         let Some(clause) = case.units.as_ref() else {
                             continue;
                         };
-                        if let Err(problem) = self.unit_field(&entry, case) {
-                            self.error(
-                                "invalid-units",
-                                format!(
-                                    "Case '{}' {problem}; a case with units has exactly one \
-                                     field, a number",
-                                    case.name
-                                ),
-                                clause.span,
-                            );
-                        }
+                        let field_ty = match self.unit_field(&entry, case) {
+                            Ok((_, ty)) => ty,
+                            Err(problem) => {
+                                self.error(
+                                    "invalid-units",
+                                    format!(
+                                        "Case '{}' {problem}; a case with units has exactly one \
+                                         field, a number",
+                                        case.name
+                                    ),
+                                    clause.span,
+                                );
+                                Type::Error
+                            }
+                        };
+                        let case_units = Units::from_defs(&clause.units);
+                        let field_units = field_ty.units();
                         for unit in &clause.units {
                             let first = claimed.iter().find(|(name, _)| *name == unit.name);
                             if let Some((_, first)) = first {
@@ -787,6 +1296,23 @@ impl InferenceContext<'_> {
                             } else {
                                 claimed.push((unit.name.clone(), case.name.clone()));
                             }
+                            let name = unit.name.as_str();
+                            let of_case = case_units.get(name).map(|unit| &unit.factor);
+                            let of_field = field_units.get(name).map(|unit| &unit.factor);
+                            if let (Some(of_case), Some(of_field)) = (of_case, of_field) {
+                                if of_case != of_field {
+                                    self.error(
+                                        "invalid-units",
+                                        format!(
+                                            "`{name}` is {of_case} in case '{}', and {of_field} in \
+                                             the type of its field, `{field_ty}`; give both the \
+                                             same factor, as in `{name}={of_field}`",
+                                            case.name
+                                        ),
+                                        unit.span,
+                                    );
+                                }
+                            }
                         }
                     }
                 }
@@ -795,14 +1321,32 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// `ty`, the target of an alias, with the units the alias declares. Units on anything but one
-    /// number are reported where the alias is declared, and are dropped here.
-    pub(super) fn with_declared_units(ty: Type, clause: Option<&UnitsClause>) -> Type {
-        match clause {
-            Some(clause) if is_one_number(&ty) => ty.with_units(Units::from_defs(&clause.units)),
-            _ => ty,
-        }
+    /// `ty`, the target of an alias of `declaring_module`, with the units the alias declares. Units
+    /// on anything but one number are reported where the alias is declared, and are dropped here.
+    ///
+    /// <para>The prelude's one alias that lists `%` is `Percentage`, whose numbers are to be written
+    /// with it.</para>
+    pub(super) fn with_declared_units(
+        ty: Type,
+        clause: Option<&UnitsClause>,
+        declaring_module: &str,
+    ) -> Type {
+        let Some(clause) = clause.filter(|_| is_one_number(&ty)) else {
+            return ty;
+        };
+        let units = Units::from_defs(&clause.units);
+        let is_percentage =
+            declaring_module == nx_hir::PRELUDE_MODULE_IDENTITY && units.get("%").is_some();
+        ty.with_units(if is_percentage {
+            units.expecting_percent()
+        } else {
+            units
+        })
     }
+}
+
+fn percentage_without_suffix(number: &Decimal) -> String {
+    format!("; the number of a percentage is written without its suffix, as `{number}`")
 }
 
 fn is_one_number(ty: &Type) -> bool {

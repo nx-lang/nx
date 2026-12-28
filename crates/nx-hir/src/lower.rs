@@ -3128,7 +3128,7 @@ impl LoweringContext {
                 .find_map(|(index, (param, expected))| {
                     let reason = if param.name.as_str() != *expected {
                         format!("parameter {} must be named '{}'", index + 1, expected)
-                    } else if param.ty != float64 {
+                    } else if !self.is_float64(&param.ty) {
                         format!("parameter '{}' must have type float64", expected)
                     } else if param.optional {
                         format!("parameter '{}' must be required", expected)
@@ -3181,6 +3181,19 @@ impl LoweringContext {
             })
             .collect();
         self.alloc_expr(Expr::StandardMath { op, args })
+    }
+
+    /// Whether `ty` is `float64`, or an alias of it that this module declares above, which may give
+    /// the parameter units.
+    fn is_float64(&self, ty: &TypeRef) -> bool {
+        let TypeRef::Name(name) = ty else {
+            return false;
+        };
+        name.as_str() == "float64"
+            || self.module.items().iter().any(|item| {
+                matches!(item, Item::TypeAlias(alias)
+                    if alias.name == *name && alias.ty == TypeRef::Name(Name::new("float64")))
+            })
     }
 
     /// Recursively extracts element body-content expressions from parsed content nodes.

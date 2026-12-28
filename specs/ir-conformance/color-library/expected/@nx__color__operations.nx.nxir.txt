@@ -1,5 +1,5 @@
-module @nx/color/operations.nx fingerprint 5201228338124772905
-links @nx/color/color.nx version "bc68e154ee3da773" fingerprint 8882983819328814831
+module @nx/color/operations.nx fingerprint 5102598789926546464
+links @nx/color/color.nx version "f8c78cf1f27c0a65" fingerprint 3805975747866978842
 requires standard-color-v2
 entrypoints functions [rgb rgba srgb linearRgb hsl hsv hwb displayP3 oklab oklch parse tryParse validate inGamut toGamut toHex toCss toRgb toHsl toHsv toHwb toLinearRgb toOklab toOklch withAlpha fadeIn fadeOut lighten darken saturate desaturate rotateHue complement grayscale invert mix composite relativeLuminance contrastRatio bestTextColor] components []
 
@@ -12,31 +12,31 @@ alias OklabAmount @14:1-14:45
 function rgb(r: float64, g: float64, b: float64): @nx/color/color.nx:Color @21:1-21:75 =
   color.rgb(r, g, b)
 
-function rgba(r: float64, g: float64, b: float64, a: float64): @nx/color/color.nx:Color @24:1-24:88 =
+function rgba(r: float64, g: float64, b: float64, a: float64): @nx/color/color.nx:Color @24:1-24:94 =
   color.rgba(r, g, b, a)
 
-function srgb(r: float64, g: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @27:1-27:84 =
+function srgb(r: float64, g: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @27:1-27:108 =
   color.srgb(r, g, b, alpha)
 
-function linearRgb(r: float64, g: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @30:1-30:89 =
+function linearRgb(r: float64, g: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @30:1-30:113 =
   color.linearRgb(r, g, b, alpha)
 
-function hsl(h: float64, s: float64, l: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @33:1-33:84 =
+function hsl(h: float64, s: float64, l: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @33:1-33:102 =
   color.hsl(h, s, l, alpha)
 
-function hsv(h: float64, s: float64, v: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @36:1-36:84 =
+function hsv(h: float64, s: float64, v: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @36:1-36:102 =
   color.hsv(h, s, v, alpha)
 
-function hwb(h: float64, w: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @40:1-40:84 =
+function hwb(h: float64, w: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @40:1-40:102 =
   color.hwb(h, w, b, alpha)
 
-function displayP3(r: float64, g: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @43:1-43:89 =
+function displayP3(r: float64, g: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @43:1-43:113 =
   color.displayP3(r, g, b, alpha)
 
-function oklab(l: float64, a: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @47:1-47:93 =
+function oklab(l: float64, a: float64, b: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @47:1-47:105 =
   color.oklab(l, a, b, alpha)
 
-function oklch(l: float64, c: float64, h: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @52:1-52:90 =
+function oklch(l: float64, c: float64, h: float64, alpha: float64 = 1.0): @nx/color/color.nx:Color @52:1-52:102 =
   color.oklch(l, c, h, alpha)
 
 function parse(text: string): @nx/color/color.nx:Color @55:1-55:43 =
@@ -81,25 +81,25 @@ function toOklab(value: @nx/color/color.nx:Color): @nx/color/color.nx:OklabChann
 function toOklch(value: @nx/color/color.nx:Color): @nx/color/color.nx:OklchChannels @107:1-107:53 =
   color.toOklch(value)
 
-function withAlpha(value: @nx/color/color.nx:Color, alpha: float64): @nx/color/color.nx:Color @114:1-114:63 =
+function withAlpha(value: @nx/color/color.nx:Color, alpha: float64): @nx/color/color.nx:Color @114:1-114:69 =
   color.withAlpha(value, alpha)
 
-function fadeIn(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @117:1-117:61 =
+function fadeIn(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @117:1-117:67 =
   color.fadeIn(value, amount)
 
-function fadeOut(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @120:1-120:62 =
+function fadeOut(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @120:1-120:68 =
   color.fadeOut(value, amount)
 
-function lighten(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @123:1-123:62 =
+function lighten(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @123:1-123:68 =
   color.lighten(value, amount)
 
-function darken(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @126:1-126:61 =
+function darken(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @126:1-126:67 =
   color.darken(value, amount)
 
-function saturate(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @129:1-129:63 =
+function saturate(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @129:1-129:69 =
   color.saturate(value, amount)
 
-function desaturate(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @132:1-132:65 =
+function desaturate(value: @nx/color/color.nx:Color, amount: float64): @nx/color/color.nx:Color @132:1-132:71 =
   color.desaturate(value, amount)
 
 function rotateHue(value: @nx/color/color.nx:Color, degrees: float64): @nx/color/color.nx:Color @135:1-135:66 =
@@ -111,7 +111,7 @@ function complement(value: @nx/color/color.nx:Color): @nx/color/color.nx:Color @
 function grayscale(value: @nx/color/color.nx:Color): @nx/color/color.nx:Color @141:1-141:47 =
   color.grayscale(value)
 
-function invert(value: @nx/color/color.nx:Color, amount: float64 = 1.0): @nx/color/color.nx:Color @145:1-145:65 =
+function invert(value: @nx/color/color.nx:Color, amount: float64 = 1.0): @nx/color/color.nx:Color @145:1-145:71 =
   color.invert(value, amount)
 
 function mix(first: @nx/color/color.nx:Color, second: @nx/color/color.nx:Color, weight: float64 = 0.5, space: @nx/color/color.nx:InterpolationSpace = @nx/color/color.nx:InterpolationSpace.oklab): @nx/color/color.nx:Color @154:1-159:9 =

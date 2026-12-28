@@ -25,11 +25,14 @@ export type Rect = geometry.Rect
 /// Author colors as hex literals, or construct them with @nx/color.
 export type Color = colors.Color
 
+/// A position along a gradient, as a fraction: 50% is 0.5.
+type StopOffset = float64 where in 0.0..=1.0 units { %=0.01 }
+
 /// A color and alpha at a normalized position along a gradient.
 /// Stops must be ordered by offset; equal offsets produce sharp transitions in sequence order.
 export type GradientStop = (
-  offset: float64 where in 0.0..=1.0,  /// Position in [0, 1]; the last stop at an equal offset wins at that position.
-  color: Color                         /// Shared sRGB color, including alpha, at this stop.
+  offset: StopOffset,  /// Position in [0, 1]; the last stop at an equal offset wins at that position.
+  color: Color         /// Shared sRGB color, including alpha, at this stop.
 )
 
 /// No paint, a uniform color, or a gradient in the painted element's local user units.

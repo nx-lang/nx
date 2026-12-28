@@ -2515,6 +2515,17 @@ fn every_module_emission_includes_the_prelude_only_when_used() {
     );
 }
 
+/// An alias is written as the type it stands for, so a runtime whose prelude has no `Percentage`
+/// still links the image.
+#[test]
+fn a_field_typed_by_the_prelude_s_percentage_is_a_number() {
+    let text =
+        explain_source("type Bill = { tax:Percentage }\nlet b(): Bill = { <Bill tax=8% /> }");
+    assert!(text.contains("  tax: float64 required"), "{text}");
+    assert!(text.contains("<Bill tax=0.08 />"), "{text}");
+    assert!(!text.contains(nx_hir::PRELUDE_MODULE_IDENTITY), "{text}");
+}
+
 /// An image that references no prelude declaration is what it was before the prelude existed, which
 /// is what the conformance corpus asserts byte for byte; here the check is that its module table
 /// names only the modules it links.

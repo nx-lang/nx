@@ -455,6 +455,11 @@ type Length =
 Prefer a number with its unit, `duration=1.5s` or `opacity=50%`, where the type takes one. It says
 what the number means without a look at the type.
 
+Use [`Percentage`](/reference/syntax/types#percentages) for a rate or a share that people think of in percent,
+such as a discount, a tax rate or progress. Where a plain fraction is just as usual, as for an opacity or a line height,
+list `%` on a type of its own: `type LineHeight = float64 units { %=0.01 }`. Leave `%` out for coordinates, lengths,
+angles and counts.
+
 ## Union cases
 
 Write a case by its [short name](/reference/syntax/types#short-case-names) where its type is expected, and

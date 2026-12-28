@@ -106,7 +106,7 @@ use viewBox coordinates while covering the whole viewport. Gradients work in sha
 text fills, backgrounds and helper Paint parameters. Stroke gradients follow local position, not
 path length. Nonuniform transforms stretch radial gradients into ellipses.
 
-Offsets must be finite, nondecreasing and in 0..1. Equal offsets create sharp transitions, with
+Offsets must be finite, nondecreasing and in 0..1, and may be percentages: `offset=50%`. Equal offsets create sharp transitions, with
 the last stop winning at the exact offset. Missing endpoint stops extend their nearest colors;
 positions beyond the endpoints clamp. Linear endpoints must differ at backend precision, and radial
 radius must be positive. Gradient vector length and radius must be strictly greater than 1/32768 local

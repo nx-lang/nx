@@ -333,7 +333,8 @@ test("a preview never splits a character outside the BMP", async () => {
 test("a number keeps its unit in the text, or takes another its type accepts", async () => {
   const source = `type Time = float64 units { ms  s=1000 }
 type Length = | px { value: float64 } units { px } | percent { value: float64 } units { % }
-type Card = { delay: Time opacity: float64 where in 0.0..=1.0 = 50% width: Length }
+type Opacity = float64 where in 0.0..=1.0 units { %=0.01 }
+type Card = { delay: Time opacity: Opacity = 50% width: Length }
 let card = <Card delay=1.5s width=50% />
 `;
   const edited = document(source);

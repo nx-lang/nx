@@ -43,7 +43,7 @@ use radians; `degreesToRadians` and `radiansToDegrees` convert explicitly.
 | `round` | `x` | Nearest integer; halfway values round toward positive infinity |
 | `roundTiesToEven` | `x` | Nearest integer; halfway values round to an even integer |
 | `degreesToRadians`, `radiansToDegrees` | `x` | Angle conversions |
-| `lerp` | `a, b, t` | Linear interpolation; extrapolation is allowed |
+| `lerp` | `a, b, t` | Linear interpolation; extrapolation is allowed; `t` takes a percentage |
 
 `asin` and `acos` require `x` in `[-1, 1]`; `asin` and `atan` return values in `[-pi/2, pi/2]`,
 and `acos` returns `[0, pi]`. `atan2(0.0, 0.0)` is valid. `lerp` returns the exact endpoint at

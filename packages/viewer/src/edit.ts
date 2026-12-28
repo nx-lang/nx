@@ -160,10 +160,9 @@ function hintsInUnit(
 
 /**
  * The units a number takes at a place whose type ends at `base` and declares `units`, with the
- * place's `hints` and `bounds`: those its type declares, or, for a floating-point type with none,
- * `%` as hundredths; at a union, those of its cases, whose number field gives the bounds, and those
- * its implicit case's field takes, `nested`, whose type has to list them. `union` is the place's union
- * where it is known.
+ * place's `hints` and `bounds`: those its type declares; at a union, those of its cases, whose number
+ * field gives the bounds, and those its implicit case's field takes, read as `nested`. `union` is the
+ * place's union where it is known.
  */
 function numberUnits(
   index: TreeIndex,
@@ -176,11 +175,7 @@ function numberUnits(
 ): NumberUnits | undefined {
   const accepted = new Map<string, NumberUnit>();
   if (base !== undefined && NUMBER_TYPES.has(base)) {
-    const declared = units ?? [];
-    // A hundredth of a field that is not named where the number is written would mislead.
-    const hundredths = !nested && FLOAT_TYPES.has(base) ? [{ name: "%", factor: 0.01 }] : [];
-    const taken = declared.length > 0 ? declared : hundredths;
-    for (const { name, factor } of taken) {
+    for (const { name, factor } of units ?? []) {
       accepted.set(name, { factor, hints: hintsInUnit(hints, bounds, base, factor) });
     }
   } else {
@@ -524,12 +519,7 @@ function targetOf(
   const read = node.implicitCase?.declaration ?? node.declaration;
   const referred = read === undefined ? undefined : tree.declarations[read];
   const union = referred?.kind === "union" ? referred : unionNamed(index, declared.base);
-  // Where no type is declared, as at `let half = 50%`, the number says what its own suffix means.
-  const own: NumberUnits | undefined =
-    declared.base === undefined && node.suffix !== undefined && node.factor !== undefined
-      ? new Map([[node.suffix, { factor: node.factor, hints: undefined }]])
-      : undefined;
-  const units = numberUnits(index, declared.base, place?.units, hints, place?.bounds, union) ?? own;
+  const units = numberUnits(index, declared.base, place?.units, hints, place?.bounds, union);
   const number = writtenNumber(written);
   // At a union, a number is the case its suffix selects, or fills the field of its implicit case.
   const field = union?.cases?.find((candidate) => candidate.implicit !== undefined)?.implicit;

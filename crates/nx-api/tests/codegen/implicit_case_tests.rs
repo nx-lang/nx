@@ -74,7 +74,7 @@ fn a_plain_value_is_the_case_it_stands_for() {
             "<Box width=<Length.px value={count * 2} /> />",
         ),
         (
-            "<Box width={size * 50%} />",
+            "<Box width={size * 0.5} />",
             "<Box width=<Length.px value={size * 0.5} /> />",
         ),
         (

@@ -196,7 +196,10 @@ pub struct Unit {
 
 /// The suffixes a numeric type takes, in declaration order. Empty for a type that declares none.
 #[derive(Debug, Clone, Default)]
-pub struct Units(Option<Arc<[Unit]>>);
+pub struct Units {
+    list: Option<Arc<[Unit]>>,
+    expects_percent: bool,
+}
 
 impl Units {
     /// The units a `units` clause declares.
@@ -210,17 +213,34 @@ impl Units {
                 })
             })
             .collect();
-        Self((!units.is_empty()).then(|| units.into()))
+        Self {
+            list: (!units.is_empty()).then(|| units.into()),
+            expects_percent: false,
+        }
+    }
+
+    /// These units for a type whose numbers are to be written with `%`, as the prelude's
+    /// `Percentage` is.
+    pub(crate) fn expecting_percent(self) -> Self {
+        Self {
+            expects_percent: true,
+            ..self
+        }
+    }
+
+    /// Whether a number written without `%` is worth a warning.
+    pub(crate) fn expects_percent(&self) -> bool {
+        self.expects_percent
     }
 
     /// Whether the type declares no units.
     pub fn is_empty(&self) -> bool {
-        self.0.is_none()
+        self.list.is_none()
     }
 
     /// The units, in declaration order.
     pub fn iter(&self) -> impl Iterator<Item = &Unit> {
-        self.0.iter().flat_map(|units| units.iter())
+        self.list.iter().flat_map(|units| units.iter())
     }
 
     /// The unit named `name`, if the type takes it.

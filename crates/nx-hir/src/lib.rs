@@ -110,9 +110,9 @@ pub const PRELUDE_MODULE_IDENTITY: &str = "@nx/prelude.nx";
 /// linking has to decide whether that copy is the one the image was compiled against. The module
 /// fingerprint cannot answer that: it hashes the source text, so a reworded comment would reject
 /// every image already in the wild. This is the semantic answer instead — bump it when a prelude
-/// declaration's shape changes, and leave it alone for an edit that changes no declaration. Linking
-/// then reports a mismatch as `nx-ir-link-version`, the same way it does for any other
-/// library.</para>
+/// declaration's shape changes, and leave it alone for an edit that changes none, a new declaration
+/// included. Linking then reports a mismatch as `nx-ir-link-version`, the same way it does for any
+/// other library.</para>
 ///
 /// <para>`prelude_declaration_shape_is_pinned_to_the_prelude_version` fails when the shape changes
 /// without a bump, so this cannot silently fall behind.</para>
@@ -136,6 +136,9 @@ pub const PRELUDE_RANGE_END: &str = "end";
 
 /// The field of the prelude's `Range` that says whether `end` is part of the range.
 pub const PRELUDE_RANGE_END_INCLUSIVE: &str = "endInclusive";
+
+/// The name of the prelude's percentage type, whose numbers are to be written with `%`.
+pub const PRELUDE_PERCENTAGE_NAME: &str = "Percentage";
 
 /// Parses, lowers, and validates a module from source text.
 ///
@@ -486,6 +489,16 @@ impl UnionCaseDef {
     /// Returns true when this case has no payload fields.
     pub fn is_fieldless(&self) -> bool {
         self.fields.is_empty()
+    }
+
+    /// Whether a number with the suffix `unit` is written as this case.
+    pub fn lists_unit(&self, unit: &str) -> bool {
+        self.units.iter().any(|clause| {
+            clause
+                .units
+                .iter()
+                .any(|listed| listed.name.as_str() == unit)
+        })
     }
 }
 

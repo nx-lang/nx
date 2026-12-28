@@ -206,7 +206,7 @@ fn a_units_clause_follows_a_type_or_a_case() {
         ("type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }", vec!["ms", "s=1000"]),
         ("type Duration = float64 units { ms  s = 1000 }", vec!["ms", "s = 1000"]),
         ("type Channel = float64 units { %=2.55 }", vec!["%=2.55"]),
-        ("type Channel = float64 units { %  px }", vec!["%", "px"]),
+        ("type Channel = float64 units { px  %=1 }", vec!["px", "%=1"]),
         ("type Other = Duration units { min=60000 }", vec!["min=60000"]),
         ("type A = B units { x }\n\ntype C = float64", vec!["x"]),
         (
@@ -245,7 +245,8 @@ fn a_malformed_units_clause_is_reported() {
     for (source, expected) in [
         ("type A = float64 units {}", "at least one unit"),
         ("type A = float64 units { ms ms=2 }", "`ms` is listed twice"),
-        ("type A = float64 units { %  %=2 }", "`%` is listed twice"),
+        ("type A = float64 units { %=1  %=2 }", "`%` is listed twice"),
+        ("type A = float64 units { px  % }", "`%=0.01`"),
         ("type A = float64 units { m2 }", "`m2` cannot name a unit"),
         ("type A = float64 units { ms=0 }", "positive"),
         ("type A = float64 units { ms=0.0e5 }", "positive"),

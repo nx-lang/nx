@@ -557,6 +557,7 @@
         "held-records",
         "hot-reload",
         "hot-reload.v2",
+        "math-library",
         "occurrence-lifting",
         "realized-items",
         "records",

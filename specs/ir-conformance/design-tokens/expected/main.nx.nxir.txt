@@ -1,10 +1,10 @@
 module main.nx fingerprint 14669449929067314949
-links @nx/math/math.nx version "7d750052efed5e6f" fingerprint 7963937948937048613
-links @nx/color/operations.nx version "bc68e154ee3da773" fingerprint 5201228338124772905
-links @nx/design/tokens.nx version "bd90d8797a0e585e" fingerprint 3401249793334608634
-links @nx/color/color.nx version "bc68e154ee3da773" fingerprint 8882983819328814831
+links @nx/math/math.nx version "31f8928553201096" fingerprint 7505893694725225352
+links @nx/color/operations.nx version "f8c78cf1f27c0a65" fingerprint 5102598789926546464
+links @nx/design/tokens.nx version "86897670ff1a03b4" fingerprint 3401249793334608634
+links @nx/color/color.nx version "f8c78cf1f27c0a65" fingerprint 3805975747866978842
 links ui.nx version "" fingerprint 5984742701993045455
-links @nx/design/palette.nx version "bd90d8797a0e585e" fingerprint 12365593852589900184
+links @nx/design/palette.nx version "86897670ff1a03b4" fingerprint 12365593852589900184
 requires environment-v1
 entrypoints functions [check contrast colors scalesOrdered spaceOrdered radiusOrdered borderWidthOrdered fontSizeOrdered fontWeightOrdered shadowOrdered durationOrdered textFollowsFont componentFollowsCore paletteColors paletteInDisplayP3 graysInSrgb grays paletteSurvivesCss] components []
 

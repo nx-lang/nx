@@ -2250,16 +2250,14 @@ describe("numbers with a unit", () => {
     assert.equal(reads(element), "3|");
   });
 
-  it("edits a percentage where no type is declared", async () => {
-    const element = show(await fixture("units"));
+  it("takes a percentage only where the type lists it", async () => {
+    const source = "type Offset = { x: float64 }\nlet offset = <Offset x=10 />\n";
+    const element = show(await treeOf([{ uri: "nx:///offset.nx", identity: "offset.nx", source }], { visualizers: { modules: [] } }));
     const { edits } = events(element);
-    rendered(element, "half.value").click();
-    assert.equal(reads(element), "50|%");
-    press(field(element)!, "ArrowUp");
-    assert.equal(field(element)!.textContent, "51");
-    enter(element, "60");
-    assert.equal(written(edits).at(-1), "60%");
-    assert.match(rendered(element, "half.value").textContent ?? "", /60%/);
+    rendered(element, "offset.value.x.value").click();
+    enter(element, "50%");
+    assert.deepEqual(edits, []);
+    assert.equal(note(element), "Not a number");
   });
 
   it("changes nothing when the number is left as it was", async () => {
