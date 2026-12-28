@@ -30,4 +30,4 @@
 ## 6. Review
 
 - [x] 6.1 Run the review loop until high-confidence findings are fixed and verified.
-- [ ] 6.2 Run it for `Percentage`.
+- [x] 6.2 Run it for `Percentage`.

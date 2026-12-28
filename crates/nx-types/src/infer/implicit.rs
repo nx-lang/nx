@@ -456,12 +456,12 @@ impl InferenceContext<'_> {
         let percent = self.percent_at_union(site);
         let written_out = matches!(percent, Some((_, Some(_))))
             .then(|| format!("<{} {}=", site.case_name(), site.field));
-        self.note_missing_percent_in_case(expr, &site.field_ty, written_out);
         if let Some((meaning, case)) = percent {
             if self.report_scaling(expr, &meaning, case.as_deref()) {
                 return false;
             }
         }
+        self.note_missing_percent_in_case(expr, &site.field_ty, written_out);
 
         let (item, occurrence) = written.split();
         let mut item_check = None;

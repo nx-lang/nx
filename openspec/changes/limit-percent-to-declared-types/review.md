@@ -285,7 +285,7 @@ Reviewed commit eb4732d alone. Tried with about 200 programs through `validate_w
 ## New Findings Discovered During 2026-12-28 07:48 Verification
 RF20 to RF27, and the merge of main with records and cases constructed by position (86d30db).
 
-### 🟡 Fixed - RF28 A value by position in a `%` case is read as a plain number: `percent({part * 100%})` is 1
+### ✅ Verified - RF28 A value by position in a `%` case is read as a plain number: `percent({part * 100%})` is 1
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** With `type W = | implicit px(value: float64) units { px } | percent(value: float64) units { % }` and `part` 0.5:
@@ -295,8 +295,9 @@ RF20 to RF27, and the merge of main with records and cases constructed by positi
   It comes from the merge. `percent_case_values` is filled for an element's properties (crates/nx-types/src/infer.rs:5908) and a case's defaults (infer.rs:9046), but not in `construct_case` and `construct` (crates/nx-types/src/infer/positional.rs), which came from main.
 - **Recommendation:** In `construct_case`, record each argument in `percent_case_values` when the case lists `%`, before the arguments are checked. Repeat the tests for the number of a percentage case with the case written by position.
 - **Fix:** A case constructed by position marks its values as its element does, so both forms give the same errors and the same advice. Test `a_case_by_position_reads_a_percentage_as_its_element_does`.
+- **Verification:** Every form in the evidence is now the error its element gives, with the same advice: `percent({part * 100%})`, `W.percent(part * 100%)`, `w == percent(part * 100%)`, `percent(50%)` (offers `50`) and `percent(100% - 20%)` (offers `100` and `20`). It holds in a default, a list, an argument of a record or of another case by position, an `if` and a `??`. A case with `%=0.01` still scales, a field typed `Percentage` still takes `50%`, and in `three(a: float64, b: Channel, c: W)` each value is read by its own field.
 
-### 🟡 Fixed - RF29 Where a fallback is itself the value of another type, the warning's advice is an error or another number
+### ✅ Verified - RF29 Where a fallback is itself the value of another type, the warning's advice is an error or another number
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** All with `x?: Percentage`. Each warns of `20` and says to write `2000%` or `20%`. There the suffix is read by the type of the place, as design decision 2 says, and not by `x`:
@@ -308,28 +309,65 @@ RF20 to RF27, and the merge of main with records and cases constructed by positi
   This is new with the fix for RF25, which warns for every `??` with a `Percentage` on its left. The requirement says that the warning offers only what is accepted there, and design decision 6 that it means the same.
 - **Recommendation:** Warn of a fallback only where its suffix would be read as hundredths: in arithmetic, in a comparison, and at a type that expects or lists `%=0.01`. Or read the right side of `??` by its left side everywhere, which also makes `20%` work at a `float64` result; that changes the rule in `unit-literals`. Say the same in the requirement, whose last bullet covers every `??` now.
 - **Fix:** The warning covers a fallback only as an operand of arithmetic or a comparison, and only where `%` is a hundredth there. Where the `??` is itself a value, the type expected of it decides, so there is none at `float64`, `Channel`, `W` or a place that expects nothing. The requirement and the design say so.
+- **Verification:** None of the evidence warns any more: `x ?? 20` as the value of a `float64`, a constrained one, `Px`, `Channel`, `W`, nothing expected, or beside a string. In products, sums, remainders, comparisons, negations, nested `??` and `if` branches the warning comes once for each number, and `20%` is accepted there as 0.2. Two gaps remain in the rule for calculations, RF33 and RF34.
 
-### 🟡 Fixed - RF30 An inherited `Range.Property` or `Range.Update` silently becomes another `Range`'s companion
+### ✅ Verified - RF30 An inherited `Range.Property` or `Range.Update` silently becomes another `Range`'s companion
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** Library `dep` has `export abstract type Base = { u:<Range.Update T=int/> p:Range.Property }`, over the prelude's `Range`. Library `app` has `export type Range = { lo:int }` and `export type D extends Base = { n:int }`. `D_update` is typed with `app`'s own companions, in C# `NxOptional<Range_property> P` and `NxOptional<Range_update<long>> U`, with no warning. `Range_property` there is `"lo"`, and `Range_update` takes no type argument. `resolve_inherited_type_name` compares the name `Range.Property` with `hidden_prelude_names` and the declared names, and neither holds it, since they hold `Range` and `Range_property`. Before the fix, `Range.Property` had the old warning. `Range.Update` never had one, as `resolve_inherited_field_types` skips it.
   The reverse is silent too: with a generic `Range` of its own in `dep` and none in `app`, an inherited `<Range.Update T=int/>` is `NxRange_update<long>`, the prelude's.
 - **Recommendation:** Look up a companion's target (`Range`) in the hidden names, and give the warning for a built-in type that is hidden. For the reverse, don't let the companion rewrite take the prelude's when the name was `dep`'s.
 - **Fix:** Both directions give a warning: a companion of the built-in `Range` where another one hides it, and a companion of the dependency's own `Range` where the name means the built-in one. Generating the dependency's companion for an inherited field isn't supported for any type yet, so the warning says that the generated type is wrong.
+- **Verification:** Inherited `Range.Property` and `Range.Update` warn in C# and TypeScript in both directions, also where the hiding type isn't exported and where `dep` is imported under a name. With no other `Range` there is no warning and the SDK's types are used.
 
-### 🟡 Fixed - RF31 An undefined function in a comparison or a sum brings errors about the percentages beside it
+### ✅ Verified - RF31 An undefined function in a comparison or a sum brings errors about the percentages beside it
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `{nope(1) == 20%}` reports the undefined `nope`, and "Nothing here says what `%` means in `20%`". `{nope(1) > 20%}` does the same, `{(nope(1) ?? 20%) > 10%}` has two such errors, and `{n - nope(1) - 20%}` says that `float64` lists no `%`. `{nope == 20%}` reports only the name. This is RF17 again, for a call. Since the merge a call of an unknown name stays pending, and `has_unknown_operand` (crates/nx-types/src/infer/units.rs) counts only a pending `Ident`.
 - **Recommendation:** Count a pending `Call` there too, where it can't become a construction or a case.
 - **Fix:** A call that nothing gives a type counts as an unknown operand, as an undefined name does. Test `an_undefined_function_silences_the_percentages_beside_it`.
+- **Verification:** `nope(…)` beside a percentage is the only error, on either side of `==`, `>`, `+`, `-` and `*`, under a minus, in `??` and `if`, and at `W`, `Channel` and `float64`. No program lost its last error: a case by position in a sum or beside `%`, as in `percent(20) + 20%` at `W`, is still reported by name, and so are calls of a value, an alias or a type.
 
-### 🟡 Fixed - RF32 A fallback for a record isn't read by it in `(p ?? (10, 20)) == (10, 20)`
+### ✅ Verified - RF32 A fallback for a record isn't read by it in `(p ?? (10, 20)) == (10, 20)`
 - **Severity:** Low
 - **Confidence:** Medium
 - **Evidence:** With `p?: Point` and `type Point = (x: float64, y: float64)`, both pairs of values are errors, "Nothing here says what the values in `(10, 20)` are". `{p == (10, 20)}` and `{(p ?? Point(10, 20)) == (10, 20)}` work. For a union, `(w ?? percent(20)) == percent(20)` works by the rule RF16 added, which looks for a union or a range among the values and not for a record declared with `( )`. The `positional-records` requirement says that a place gives values in parentheses their type through every form by which it gives one to a suffixed literal. The error is clear and its advice works. main alone behaves the same.
 - **Recommendation:** Accept such a record in `has_cases_or_bounds` (`operand_site` in crates/nx-types/src/infer/units.rs), with `positional_site`.
 - **Fix:** A record declared with `( )` among the values gives both sides their type, as a union does.
+- **Verification:** `(p ?? (10, 20)) == (10, 20)` is `true` on either side and with `!=`, in nested `??` and `if`, and for a record with `W` and `Percentage` fields, whose values are read and warned of by their own fields. Two different records are still a type error, and two unnamed ones still ask for a type.
 
 ### Checked in the merge
 The four files that both sides changed kept both changes. `GradientStop` by position takes `50%` and `0.5`, and refuses `150%` as before. A `Percentage` in a record or case by position warns once at the right number, in arguments, lists, ranges, branches, `==`, `??`, `with`, state and defaults, across files too. Generated JavaScript for constructions with `%` gives the same values as `nxlang run`. No tests were run for this verification: a full run was in progress.
+
+## New Findings Discovered During 2026-12-28 08:06 Verification
+
+### ✅ Verified - RF33 In a calculation at a type with its own `%`, the warning for a fallback asks for an error
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** With `b?: Percentage` and `type Channel = float64 units { %=2.55 }`, `let f(b?: Percentage): Channel = { 1 - (b ?? 20) }` warns, "write `2000%`, or `20%`". `20%` there is an error, "would be the number 0.2 here, and since 100% is 255, it could be meant as either; for the number, write `0.2`". `0.2` then warns "write `20%`", so neither form is quiet. The same happens in:
+  - `{price * (b ?? 20)}` at a union where a case lists `%`, such as the `W` of RF28, also where that case has `%=0.01`;
+  - `<W.percent value={(b ?? 20) * 100} />` and `percent((b ?? 20) * 100)`;
+  - an argument, `g(1 - (b ?? 20))` with `g(v: Channel)`.
+
+  `note_missing_percent_in_fallbacks` (crates/nx-types/src/infer/units.rs) looks at what the operand's own site reads `%` by. `settled_at` calls `report_scaling` later, for the place the whole calculation is written at, and that rejects the percentage. The requirement in `language-prelude` says that the warning offers only what is accepted there, and `unit-literals` that no percentage is read as hundredths at such a place.
+- **Recommendation:** Where `settled_at` finds that `%` has another meaning, drop the notes for the numbers in the same walk as `report_scaling`. Test that `20` and `0.2` are quiet at `Channel`, at `W` and in `percent(…)`, and still warn at `float64`.
+- **Fix:** Where the place gives `%` another meaning, the numbers in the calculation are no longer noted, by the same walk that rejects the percentages in it.
+- **Verification:** Fixed. All the evidence is quiet with `20` and with `0.2`: at `Channel`, at `W`, at a union whose other case has `%=0.01`, in `percent(…)` and its element, and in arguments, properties, defaults, component state, lists, `for`, `if` and range bounds. In about 160 expressions, most of them at some 20 result types, the warning came for a fallback just where the percentage is accepted, and with the value it states. None is lost: a condition or an argument for a `Percentage` inside such a calculation still warns, and so do `0.2` and `{b ?? 20}` at a union with an implicit `Percentage` case beside one that lists `%`, where the case written out is accepted. A negated fallback at such a union is left (RF35).
+
+### ✅ Verified - RF34 A fallback in a sum in parentheses beside a string is no longer warned of
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** With `b?: Percentage` and `s: string`, `{s + ((b ?? 20) + 1)}`, `{s + (1 + (b ?? 20))}` and `{1 + (b ?? 20) + s}` report nothing. In each, `20%` is accepted and is 0.2: the first is "x1.2" with it and "x21" without. The requirement covers a fallback as an operand of arithmetic where `%` would be hundredths. `{s + 2 * (b ?? 20)}` does warn. `note_missing_percent_in_fallbacks` skips the whole operand beside a string, while `resolve_additive` reads a nested sum by the units of the chain first and only a direct operand as text. This is new with the fix for RF29.
+- **Recommendation:** Skip an operand beside a string only when it isn't itself a sum, as `resolve_additive` does. `{s + (b ?? 20)}` and `{s + 1 + (b ?? 20)}` stay without a warning.
+- **Fix:** Only an operand that is itself no sum is skipped beside a string.
+- **Verification:** Fixed. The three forms of the evidence warn once, and `20%` is accepted there with the value of `0.2`. So do sums nested deeper, in an `if`, under a minus, on either side of the string, beside two strings, and beside an alias of `string`. `{s + (b ?? 20)}`, `{s + 1 + (b ?? 20)}`, `{(b ?? 20) + s}` and `{s + -(b ?? 20)}` stay without a warning, and `20%` is an error in them.
+
+## New Findings Discovered During 2026-12-28 08:11 Verification
+
+### ✅ Verified - RF35 For a negated fallback at a union where another case lists `%`, the advice is an error
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** With the `Len` of RF24 and `b?: Percentage`, `let f(b?: Percentage): Len = { -(b ?? 0.2) }` warns "`0.2` is 20% here; write `<Len.part value=20% />`". Written there, that is "Negation requires a numeric type, found object". `20%` is an error too, as `%` is a `Len.percent`. The same happens in a branch of an `if` and in a property, `<C l={-(b ?? 0.2)} />`. `-0.2` alone is right, since the number is quoted with its sign. The warning at such a union is new with this change, and the advice with the fix for RF24. `unsuffixed_numbers_in` (crates/nx-types/src/infer/units.rs) goes through the minus to the fallback, where no case can stand.
+- **Recommendation:** Don't note a number below a minus when the advice is the case written out, unless the minus is the number's own. As with a calculation at such a union, nothing written at that place is both a percentage and accepted.
+- **Fix:** Where the advice is the case written out, a number below a minus is not noted, unless the minus is the number's own.
+- **Verification:** Checked by the tests added to `the_advice_keeps_the_union_s_case`, not by a separate reviewer.

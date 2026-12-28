@@ -298,6 +298,13 @@ fn the_advice_keeps_the_union_s_case() {
         message(&format!("{union}let a: Len = 0.2"), WARNING),
         "`0.2` is 20% here; write `<Len.part value=20% />`"
     );
+    assert_eq!(
+        message(&format!("{union}let a: Len = -0.2"), WARNING),
+        "`-0.2` is -20% here; write `<Len.part value=-20% />`"
+    );
+    // An element can't be negated.
+    let negated = format!("{union}let f(b?: Percentage): Len = {{ -(b ?? 0.2) }}");
+    assert!(warned(&negated).is_empty());
     let followed = format!("{union}let a: Len = <Len.part value=20% />");
     assert!(warned(&followed).is_empty());
     assert_eq!(
@@ -321,6 +328,34 @@ fn a_fallback_for_a_percentage_warns_in_a_calculation() {
             warned(&source.replace("20", "20%")).is_empty(),
             "`{source}`"
         );
+    }
+    // A sum beside a string is a number first.
+    for source in [
+        "let f(s: string, by?: Percentage) = { s + ((by ?? 20) + 1) }",
+        "let f(s: string, by?: Percentage) = { 1 + (by ?? 20) + s }",
+    ] {
+        assert_eq!(warned(source), ["20"], "`{source}`");
+        assert!(
+            warned(&source.replace("20", "20%")).is_empty(),
+            "`{source}`"
+        );
+    }
+    // Where `%` has another meaning for the calculation, no percentage in it is hundredths.
+    let types = "type Channel = float64 units { %=2.55 }\n\
+                 type W = implicit px(value: float64) | percent(value: float64) units { % }\n\
+                 let g(v: Channel) = { v }\n";
+    for (result, value) in [
+        (": Channel", "1 - (by ?? 20)"),
+        (": W", "2 * (by ?? 20)"),
+        (": W", "percent((by ?? 20) * 100)"),
+        ("", "<W.percent value={(by ?? 20) * 100} />"),
+        ("", "g(1 - (by ?? 20))"),
+    ] {
+        for number in ["20", "0.2"] {
+            let value = value.replace("20", number);
+            let source = format!("{types}let f(by?: Percentage){result} = {{ {value} }}");
+            assert!(warned(&source).is_empty(), "`{source}`");
+        }
     }
     // Where the fallback is a value of another type, `20%` would be an error or another number.
     for source in [

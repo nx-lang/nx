@@ -293,8 +293,10 @@ impl InferenceContext<'_> {
         }
         if let Some((op, lhs, rhs, _)) = self.additive_parts(operand) {
             for (part, other) in [(lhs, rhs), (rhs, lhs)] {
-                // A `+` beside a string makes text, where no suffix has a meaning.
-                if op != BinOp::Add || self.recorded_type(other) != Type::string() {
+                // A `+` beside a string makes text, where no suffix has a meaning. A sum in it is
+                // a number first.
+                let makes_text = op == BinOp::Add && self.recorded_type(other) == Type::string();
+                if !makes_text || self.additive_parts(part).is_some() {
                     self.note_missing_percent_in_fallbacks(part, site);
                 }
             }
@@ -323,7 +325,8 @@ impl InferenceContext<'_> {
         written_out: Option<String>,
     ) {
         let mut numbers = Vec::new();
-        self.unsuffixed_numbers_in(expr, &mut numbers);
+        // A case written out can't be negated.
+        self.unsuffixed_numbers_in(expr, written_out.is_none(), &mut numbers);
         for (number, value) in numbers {
             let noted = self
                 .unsuffixed_percentages
@@ -359,7 +362,13 @@ impl InferenceContext<'_> {
     }
 
     /// The plain numbers other than 0 that `expr` can have as its value, negated ones included.
-    fn unsuffixed_numbers_in(&self, expr: ExprId, found: &mut Vec<(ExprId, Decimal)>) {
+    /// Without `negated_forms`, a minus counts only right before a number, not as in `-(p ?? 0.2)`.
+    fn unsuffixed_numbers_in(
+        &self,
+        expr: ExprId,
+        negated_forms: bool,
+        found: &mut Vec<(ExprId, Decimal)>,
+    ) {
         let written = |expr, sign: &str| match self.expr(expr) {
             // One a `float64` can't hold is an error of its own.
             ast::Expr::Literal(Literal::Int(value)) => Primitive::Float64
@@ -382,9 +391,14 @@ impl InferenceContext<'_> {
             }
             return;
         }
-        if !matches!(self.expr(expr), ast::Expr::BinaryOp { .. }) {
+        let is_skipped = match self.expr(expr) {
+            ast::Expr::BinaryOp { .. } => true,
+            ast::Expr::UnaryOp { .. } => !negated_forms,
+            _ => false,
+        };
+        if !is_skipped {
             for part in self.valued_parts(expr) {
-                self.unsuffixed_numbers_in(part, found);
+                self.unsuffixed_numbers_in(part, negated_forms, found);
             }
         }
     }
@@ -421,6 +435,8 @@ impl InferenceContext<'_> {
         meaning: &str,
         case: Option<&str>,
     ) -> bool {
+        // For the same reason, a number in it is not one to write with `%`.
+        self.forget_missing_percents(expr);
         let mut literals = Vec::new();
         self.fraction_percentages_in(expr, &mut literals);
         for literal in &literals {
@@ -444,6 +460,13 @@ impl InferenceContext<'_> {
             );
         }
         !literals.is_empty()
+    }
+
+    fn forget_missing_percents(&mut self, expr: ExprId) {
+        self.unsuffixed_percentages.remove(&expr);
+        for part in self.valued_parts(expr) {
+            self.forget_missing_percents(part);
+        }
     }
 
     fn suffixed_text(&self, expr: ExprId) -> String {
