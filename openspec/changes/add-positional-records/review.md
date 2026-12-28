@@ -442,7 +442,7 @@ RF25–RF31 are verified, on a build of 34ab96fe: CLI runs, the Node binding for
 viewer, and a fuzz run of 2,400 mutated sources through the language service (no crash in diagnostics, source
 tree, edits, or hover and completion at every column of 60 of them).
 
-### 🟡 Fixed - RF32 "'Step' is left out" shows parentheses around one value or none, which is an error
+### ✅ Verified - RF32 "'Step' is left out" shows parentheses around one value or none, which is an error
 - **Severity:** Low
 - **Confidence:** High (run)
 - **Evidence:** design decision 5: "Parentheses around one value only group it … A record of one field can be
@@ -455,8 +455,9 @@ tree, edits, or hover and completion at every column of 60 of them).
 - **Recommendation:** with fewer than two values written, show the braced form, `step={Step(idle)}`, as the
   other branch of the same message does. Add both cases to `crates/nx-types/tests/positional_records.rs`.
 - **Fix:** With fewer than two values the message shows the braced form with the name, `step={Step(idle)}`. New test for none, one and two values.
+- **Verification:** On a build of c85c6264 (CLI): `step=Step(idle)`, `id=Id()`, `Step(/* c */ idle)`, `Step(/* only */)` and `let s: Step = Step(idle)` show the braced form; two values, also with comments between, show `(idle, 2)`; the same at a union with an implicit case (`sh=Step(idle)`, `iu=Id()`). Every form shown runs.
 
-### 🟡 Fixed - RF33 Completion of the first value of a nested record that is itself the first value
+### ✅ Verified - RF33 Completion of the first value of a nested record that is itself the first value
 - **Severity:** Low
 - **Confidence:** High (run)
 - **Evidence:** the rest of RF25. With `type Wrap = (step: Step, n: int)` and `w?: Wrap`, the cursor in
@@ -467,3 +468,4 @@ tree, edits, or hover and completion at every column of 60 of them).
 - **Recommendation:** add the second value to every enclosing nameless `contextual_construction` that holds one
   value, from the innermost out. Add `w=((⟨⟩))` to the test.
 - **Fix:** Every enclosing pair of unbraced parentheses that holds one value gets a second one before the checker is asked. New test for `((⟨⟩))`.
+- **Verification:** On a build of c85c6264 (Node binding): `w=((⟨⟩))`, `((id⟨⟩))`, three and four levels, `let s: Wrap = ((⟨⟩))`, a comment before, after or between, CRLF, multi-byte text, in a child element, in an element inside parentheses, in the second place, under a case (`hold(((⟨⟩)))`) and at an implicit case all offer `idle busy`. `(⟨⟩)`, `((⟨⟩), 1)` and `(idle, ⟨⟩)` as before. A level short (`d=((⟨⟩))`, a record's place), a number's place, braces between, text and strings keep the general list.
