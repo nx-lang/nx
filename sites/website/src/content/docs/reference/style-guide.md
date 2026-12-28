@@ -83,8 +83,7 @@ let root() =
 - Keep attribute assignment compact: `accent=#5b6ef5`, `value={total}`.
 - Do not put spaces just inside parentheses or around member access: `f(value)`, `theme.accent`.
 - Use spaces inside a one-line braced expression or record: `{ total }`, `{ name: string }`.
-  The branches of a one-line `if` take them too, also in an attribute, whose own braces don't:
-  `border={if focused { #111827 } else { #2563eb }}`. The empty form is `{}`.
+  The empty form is `{}`.
 - Separate inline attributes with a single space and put a space before `/>`.
 - Avoid padding declarations with spaces to align their colons or equals signs across lines.
 - Do not add statement terminators or punctuation that the syntax does not require.

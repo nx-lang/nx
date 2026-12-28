@@ -8,8 +8,9 @@ SHALL show it with parentheses.
 
 Completion in a value's place SHALL offer what it offers at an attribute of that field, unbraced or in braces
 as the construction is. Where a union is expected, completion SHALL offer its positional cases by name with
-parentheses, by the rule for a payloadless case whose name a visible value has. Where an expression can start,
-it SHALL offer visible positional records in the same way.
+parentheses. Inside braces, a case whose name a visible function has SHALL be offered by its qualified name,
+where the file can name the union, and otherwise not at all. Where an expression can start, it SHALL offer
+visible positional records in the same way.
 
 #### Scenario: Hover on a value
 - **WHEN** a client asks for hover on `45` in `points={(25, 45)}`

@@ -206,13 +206,12 @@ declare no fields, and which declares no base, is the form that scalar choices u
 Where a union is expected, the name of one of its positional cases followed directly by parentheses SHALL
 construct that case, with or without an import of the union. The place SHALL reach it as it reaches a bare case name.
 
-Inside braces, a visible function of the name SHALL win, a standard function such as `merge` included. A type,
-a component, an action, and a value that isn't a declared function, which no call by position can be about,
-SHALL NOT win over a case of the expected union. Where the function that wins makes the call an error, or its
-result doesn't fit the place, the error SHALL also say that the union has a case of that name and show its
-qualified form where the file can name the union, or the unbraced form where the call is the whole value of a
-property. A name that is neither SHALL be reported once as undefined, naming the union and suggesting a case
-with a similar name.
+Inside braces, a visible function of the name SHALL win, a standard function such as `merge` and a value of a
+function type included. A type, a component, an action, and a value of any other type SHALL NOT win over a
+case of the expected union. Where the function that wins makes the call an error, or its result doesn't fit
+the place, the error SHALL also say that the union has a case of that name and show its qualified form where
+the file can name the union, or the unbraced form where the call is the whole value of a property. A name that
+is neither SHALL be reported once as undefined, naming the union and suggesting a case with a similar name.
 
 At a site with no union, a case's own name SHALL NOT construct it. A site typed by one case of a union SHALL accept that
 case by its name, and SHALL NOT accept its values without the name.
@@ -233,6 +232,14 @@ case by its name, and SHALL NOT accept its values without the name.
 - **WHEN** `component <Card scale: float64 />` writes `transform={scale(2)}` in its body
 - **THEN** it SHALL be `Transform.scale` with 2
 - **AND** `{scale}` SHALL be the prop
+
+#### Scenario: A prop that is a function
+- **WHEN** `component <Card rotate: <function degrees: float64 />: Transform />` writes `transform={rotate(45)}` in its body
+- **THEN** the error SHALL be the one that `function-values` defines, with the element form, and SHALL also show `transform=rotate(45)` for the case
+
+#### Scenario: A site typed by one case
+- **WHEN** a parameter is typed `Transform.translate`
+- **THEN** `translate(10, 5)` SHALL be accepted there, and `(10, 5)` SHALL be an error that shows it
 
 #### Scenario: A comparison and a branch
 - **WHEN** a file writes `{t == rotate(45)}` with `t: Transform`, and `transform={if on { rotate(45) } else { none }}`

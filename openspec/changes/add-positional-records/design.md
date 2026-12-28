@@ -67,11 +67,11 @@ The name doesn't say which value is which. `Shadow(#0000001a, 0, 4, 6)` is as un
 There is no search for the one case that fits, since a new case would then change what existing code means.
 
 A case's own name is enough where its union is expected, as it is for a case without fields. In braces a
-visible function of that name wins, and `Transform.scale(2)` is then the case; the error says so. A record of
-that name doesn't win, as it doesn't for a bare name.
+visible function of that name wins, a function-typed prop included, and `Transform.scale(2)` is then the case;
+the error says so. A record of that name doesn't win, as it doesn't for a bare name.
 
-A prop or variable of that name doesn't win either, unlike for a bare name. Calling one by position is always
-an error today, so `scale(2)` can only mean the case, and a component with a prop `scale` shouldn't have to
+A prop or variable that isn't a function doesn't win either, unlike for a bare name. It can't be called, so
+`scale(2)` can only mean the case, and a component with a prop `scale` shouldn't have to
 write its name in full.
 
 ### 4. Without braces, still a literal

@@ -150,9 +150,10 @@ doesn't give them a positional record, and the message SHALL depend on what the 
 - any other type: that type;
 - a type that has an error itself: nothing.
 
-An error that a value has by itself, such as an undefined name, SHALL be reported in every case. An error of a
-value against its field SHALL be reported only where the field is known, and a value that waits for its field,
-such as `idle`, SHALL NOT be reported besides.
+An error that a value has by itself, such as an undefined name in `nope.x`, SHALL be reported in every case.
+An error of a value against its field SHALL be reported only where the field is known, and where it is not, a
+value that waits for its field, such as a name that may be a case, SHALL NOT be reported besides, in braces or
+without.
 
 #### Scenario: No type
 - **WHEN** a file contains `let p = (10, 20)`
@@ -172,8 +173,8 @@ such as `idle`, SHALL NOT be reported besides.
 - **AND** at a `float64+` site it SHALL show `{1 2}`
 
 #### Scenario: One mistake
-- **WHEN** a file writes `let p = (nope, 2)`, and `at=(1, 2)` where the type of `at` is undefined
-- **THEN** `nope` and the missing type SHALL be reported for the first, and only the undefined type for the second
+- **WHEN** a file writes `let p = {(nope.x, 2)}`, `let q = (idle, 2)`, and `at=(1, 2)` where the type of `at` is undefined
+- **THEN** `nope` and the missing type SHALL be reported for the first, only the missing type for the second, and only the undefined type for the third
 
 ### Requirement: The form of a construction leaves no trace
 A record or case constructed by position, with or without its name, SHALL give the IR, the value, the JSON and the

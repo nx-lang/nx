@@ -215,3 +215,60 @@ Counts: High 0, Medium 7, Low 13.
   library corpus.
 - **Fix:** add `Transform` to the table with a yes or a reasoned no (`scale`'s "omitted y uses x"
   fits trailing omission), and name the test program that covers cases in task 2.7.
+
+## Verification
+
+Verified 2026-12-28 against `ddbc783a` (`git diff HEAD~1 HEAD -- openspec sites`), reading every delta spec,
+proposal, design and tasks in full. Each MODIFIED requirement was compared word by word with its main-spec
+text by script: all 13 keep every sentence and scenario, and no ADDED requirement reuses a main-spec name.
+`openspec validate --strict` was not run (no CLI in this container).
+
+- RF1: verified. Both requirements now say the case wins where its union is expected; scenario "A record and a case with one name".
+- RF2: verified, settled differently: in call position only a declared function hides the case, and the hint is owed on every error of that call. Sound for a value that is not a function; see RF21 for one that is.
+- RF3: verified. The scenario has a site, the error case without one is added, design 6 says `??` follows `50%`.
+- RF4: verified. `implicit-union-cases` delta: no implicit case beside `==`/`!=`, the error names it, scenario with `at((10, 20))`.
+- RF5: verified. Edits and Visual are worded by "next position"; a base's property has no position and is refused; a content field is a position. See RF23 for the main requirement this leaves as it is.
+- RF6: verified. "A value is set in the spelling its place takes" is MODIFIED with the exception; the added requirement no longer carries it.
+- RF7: verified. All three requirements are MODIFIED, with `rotate(...)`, `translate()` and `failed(...)` scenarios.
+- RF8: verified. `(seconds: float64, state: State = idle)`.
+- RF9: verified. Companions are never positional; `(…)` at a companion gets the element form.
+- RF10: verified. `{Point}` stays an error and suggests a function at a function-typed site.
+- RF11: verified. Messages by site: own site, other site, qualified case, scalar list.
+- RF12: verified. Unbraced `(5)` is a syntax error showing `width=5`; in braces it groups; task 1.1 names it.
+- RF13: verified. "fill the fields, and be checked, as they are in a construction by name", with "Too many values".
+- RF14: verified. "equal apart from spans, retained source and fingerprint".
+- RF15: verified. `action`, `emits`, the one-case union and the pattern each have a message and a scenario; tasks 1.1 and 1.2 name them.
+- RF16: verified for the site with an error. The sentence added for the values' own errors contradicts its scenario: RF22.
+- RF17: verified. `padding=px(20)` is an error showing `all(px(20))`; a site typed by one case takes the case's name and not bare values (stated, no scenario).
+- RF18: verified. Deltas for `record-type-inheritance`, `record-type-parameters` and `type-keys`, listed in the proposal.
+- RF19: verified. A key is in design "Next" with a candidate spelling.
+- RF20: verified. Five `Transform` cases are positional (design table, `graphics-library` requirement, proposal); their order and defaults match `graphics.nx`. Task 2.7 still names no test program, but the library conversion in 3.1 now gives the case forms a corpus.
+
+No finding is left unfixed. New findings from the fixes: Medium 1, Low 3.
+
+### RF21. A function-typed value of a case's name is silently not called (Medium)
+- **Where:** `specs/discriminated-unions` "A positional case is constructed by its own name where its union is expected", second paragraph; design decision 3, last paragraph. Against main `function-values` "A function-typed value is invocable as an element".
+- **Evidence:** the fix lets only "a declared function" win, and puts every other value, "which no call by position can be about", behind the case. That holds for `scale: float64`. It doesn't for `component <Card rotate: <function degrees: float64 />: Transform />`, whose body writes `transform={rotate(45)}`: the author is calling the prop. Main `function-values`, not modified, says a paren-style call on "a parameter, a component prop, or a `let`" of a function type "SHALL be rejected with a diagnostic that shows the element form" (scenario `f(n)` → `<f n=... />`). By the change the same text is now accepted as `Transform.rotate` and never calls the prop. Design 3's "can only mean the case" is true of the result today (an error either way), not of what the author meant, and for records the change keeps the other rule (`positional-records`: "a visible value or function with the name SHALL win").
+- **Fix:** keep the choice for values that are not functions, and let a value of a function type win like a declared function: "a visible function of the name, or a value whose type is a function type, SHALL win". Its error is the `function-values` one with the element form, plus the hint that the union has a case of the name. Reword design 3 ("calling a value that isn't a function…") and add the scenario above next to "A prop of the name".
+
+### RF22. `nope` is reported and `idle` is not, and nothing tells them apart (Low)
+- **Where:** `specs/positional-records` "Values without a type are reported", last paragraph and scenario "One mistake" (both added by the RF16 fix).
+- **Evidence:** "a value that waits for its field, such as `idle`, SHALL NOT be reported besides", but in `let p = (nope, 2)` "`nope` … SHALL be reported". With no record there is no field, so `nope` and `idle` are the same thing: an unbraced name, which `unbraced-literal-forms` reads as a case of the type its place expects. In braces, `{(idle, 2)}` at no type falls under `discriminated-unions` "Where no union is expected, the name SHALL stay undefined", which reports both. An implementer can satisfy the sentence or the scenario, not both.
+- **Fix:** keep the sentence (one error, at the whole expression, covers a name that may be a case) and say it holds in braces too, as an exception to "the name SHALL stay undefined". Change the scenario to an error that is the value's own: `let p = ({nope.x}, 2)` reports `nope` and the missing type.
+
+### RF23. `addProperty` for a content field contradicts the main requirement, which isn't modified (Low)
+- **Where:** `specs/source-edits` added requirement ("when the property has the next position, a content property included"); main `source-edits` "A property is added in its element's layout".
+- **Evidence:** the main requirement says the target "SHALL be an element", that the service "SHALL write the attribute `name=value` … after the element's last attribute", and that it "SHALL refuse as `invalidValue` … a content property". `source-tree` makes a construction by position an `element` node, so all three apply to it as written. This is RF6's pattern again, for the sentence the RF5 fix added.
+- **Fix:** MODIFY "A property is added in its element's layout": add "An element written by position SHALL be extended as 'A construction by position is edited in place' says, where a content property is a position like any other."
+
+### RF24. Completion still hides a case behind any visible value (Low)
+- **Where:** `specs/editor-language-service`, second paragraph ("by the rule for a payloadless case whose name a visible value has").
+- **Evidence:** that main rule offers a case qualified "instead" when a visible value has its name. After the RF2 fix a prop `scale` no longer hides `scale(…)` in braces, and design 3 says such a component "shouldn't have to write its name in full", yet completion there would offer only `Transform.scale(…)`. Unbraced, nothing hides the case at all.
+- **Fix:** "…with parentheses; inside braces, a case whose name a visible function has SHALL be offered qualified instead, where the file can name the union."
+
+## Fixes to the new findings
+
+- RF21: a value of a function type wins like a declared function, with the `function-values` error and the hint; two scenarios added, one of them for a site typed by one case (RF17).
+- RF22: a name that may be a case is not reported besides the missing type, in braces or without; the scenario uses `nope.x`.
+- RF23: "A property is added in its element's layout" is MODIFIED to defer to the positional rule.
+- RF24: completion hides a case only behind a visible function.
