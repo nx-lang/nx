@@ -116,7 +116,7 @@ values SHALL be read at that case's field, as `implicit-union-cases` defines.
 - **THEN** each item SHALL be a `Point`
 
 #### Scenario: A result, an argument, a default and a fallback
-- **WHEN** a file contains `let shift(p: Point, by: Point = (0, 0)): Point = {(p.x + by.x, p.y + by.y)}`, `{shift((1, 2), (3, 4))}` and `let q: Point = {at ?? (0, 0)}` with `at: Point?`
+- **WHEN** a file contains `let shift(p: Point, by: Point = (0, 0)): Point = {(p.x + by.x, p.y + by.y)}`, `{shift((1, 2), (3, 4))}` and `let q: Point = {at ?? (0, 0)}` with `at?: Point`
 - **THEN** each SHALL be accepted, and the call SHALL be `Point(4, 6)`
 - **AND** `let q = {at ?? (0, 0)}` SHALL be an error that asks for a type, as `{size ?? 1fr}` is
 
@@ -184,7 +184,7 @@ what they are for one declared with braces. A value of a positional type SHALL b
 
 #### Scenario: Three spellings
 - **WHEN** three files differ only in writing `at=(10, 20)`, `at={Point(10, 20)}` and `at=<Point x=10 y=20 />`
-- **THEN** their IR SHALL be equal apart from spans, retained source and fingerprint, and their generated code SHALL be equal
+- **THEN** their IR SHALL be equal apart from spans, retained source, fingerprint and the numbers that tell a module's elements apart, and their generated code SHALL be equal
 
 #### Scenario: Updates
 - **WHEN** a file writes `{p with { x=5 }}` with `p: Point`

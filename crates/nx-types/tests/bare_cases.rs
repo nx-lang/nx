@@ -180,8 +180,12 @@ fn a_visible_value_wins() {
         "let list: int+ = {1 2}\nlet a = { for end in list { side(end) } }",
         &[(
             "type-mismatch",
-            "side(end)",
-            &["`end` here is a value of type int", "write `Align.end`"],
+            "end",
+            &[
+                "'a'",
+                "`end` here is a value of type int",
+                "write `Align.end`",
+            ],
         )],
     );
     reported(
@@ -246,7 +250,7 @@ fn a_name_without_an_expected_union_is_undefined() {
     undefined("let a = { -end }", &["end"]);
     undefined("let a = { !end }", &["end"]);
     undefined("let a = { end() }", &["end"]);
-    undefined("let a = { side(end()) }", &["end"]);
+    undefined("let a = { side(fin()) }", &["fin"]);
     undefined("let a = { for x in end { x } }", &["end"]);
     undefined("let a = { end.length }", &["end"]);
     undefined("let a = <Box align={end.start} />", &["end"]);

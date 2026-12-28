@@ -60,6 +60,9 @@ module.exports = grammar({
     [$.identifier_expression, $.qualified_markup_name],
     // `type A = B units { … }` is an alias unless a `|` follows, which makes `B` a union case.
     [$._union_case_name_and_body, $.qualified_name],
+    // `type A = (B` is an alias in parentheses, or the start of a field's name or modifier.
+    [$._property_name, $.qualified_name],
+    [$._property_modifier, $.qualified_name],
     [$.identifier_expression, $.qualified_name],
     [$.value_definition, $.function_definition],
     [$.property_definition],
@@ -155,9 +158,31 @@ module.exports = grammar({
         field('base', $.qualified_name),
       )),
       '=',
+      $._fields,
+    ),
+
+    // The fields of a record or a union case: in braces, or in parentheses for a type that is
+    // constructed by position, `type Point = (x: float64, y: float64)`.
+    _fields: $ => choice(
+      $._braced_fields,
+      $._positional_fields,
+    ),
+
+    _braced_fields: $ => seq(
       '{',
       repeat($._record_body_entry),
       '}',
+    ),
+
+    // What parentheses can't hold, no field at all or a key clause, parses as well, and so do an
+    // `action` and an emitted action with parentheses, so that validation can say what is wrong.
+    _positional_fields: $ => seq(
+      field('positional', '('),
+      optional(seq(
+        $._record_body_entry,
+        repeat(seq(',', $._record_body_entry)),
+      )),
+      ')',
     ),
 
     action_definition: $ => seq(
@@ -170,9 +195,7 @@ module.exports = grammar({
         field('base', $.qualified_name),
       )),
       '=',
-      '{',
-      repeat($._record_body_entry),
-      '}',
+      $._fields,
     ),
 
     // A record body entry. The key clause parses as any entry, so that lowering can report one
@@ -203,8 +226,22 @@ module.exports = grammar({
       'type',
       field('name', $.identifier),
       '=',
-      field('type', $.type),
-      optional(field('units', $.units_clause)),
+      choice(
+        seq(
+          field('type', $.type),
+          optional(field('units', $.units_clause)),
+        ),
+        field('unnamed_fields', $.unnamed_field_list),
+      ),
+    ),
+
+    // `(int, int)`: fields without names. It means nothing, and parses so that validation can say
+    // that each field needs a name.
+    unnamed_field_list: $ => seq(
+      '(',
+      $.type,
+      repeat1(seq(',', $.type)),
+      ')',
     ),
 
     // `units { ms  s=1000 }`: the suffixes a numeric alias or a union case takes, each with the
@@ -254,6 +291,8 @@ module.exports = grammar({
         alias($._bare_union_case, $.union_case),
         repeat1($.union_case),
       ),
+      // `type Id = id(value: string)` needs a `|`, and parses so that validation can show it.
+      alias($._bare_positional_case, $.union_case),
     ),
 
     union_case: $ => seq(
@@ -263,18 +302,26 @@ module.exports = grammar({
 
     _bare_union_case: $ => $._union_case_name_and_body,
 
+    _bare_positional_case: $ => $._positional_case,
+
     // `| implicit px { … }`: the case a plain value written at the union becomes. `implicit` is a
     // keyword only before a case's name, so a case may still be called `implicit`.
     implicit_modifier: $ => 'implicit',
 
-    _union_case_name_and_body: $ => seq(
+    _union_case_name_and_body: $ => choice(
+      seq(
+        optional(field('implicit', $.implicit_modifier)),
+        field('name', choice($.identifier, alias('implicit', $.identifier))),
+        optional($._braced_fields),
+        optional(field('units', $.units_clause)),
+      ),
+      $._positional_case,
+    ),
+
+    _positional_case: $ => seq(
       optional(field('implicit', $.implicit_modifier)),
       field('name', choice($.identifier, alias('implicit', $.identifier))),
-      optional(seq(
-        '{',
-        repeat($._record_body_entry),
-        '}',
-      )),
+      $._positional_fields,
       optional(field('units', $.units_clause)),
     ),
 
@@ -584,9 +631,14 @@ module.exports = grammar({
         'extends',
         field('base', $.qualified_name),
       )),
-      '{',
-      repeat(field('properties', alias($._component_property_definition, $.property_definition))),
-      '}',
+      choice(
+        seq(
+          '{',
+          repeat(field('properties', alias($._component_property_definition, $.property_definition))),
+          '}',
+        ),
+        $._positional_fields,
+      ),
     ),
 
     emit_reference: $ => field('name', $.qualified_name),
@@ -703,7 +755,30 @@ module.exports = grammar({
       $.literal,
       $.signed_numeric_literal,
       $.contextual_name,
+      $.contextual_construction,
       $.values_braced_expression,
+    ),
+
+    // `(10, 20)` or `rotate(45)` without braces: the record that the site expects, or a case of the
+    // union that it expects. Each value is an unbraced value too, so the whole is recognized as a
+    // literal without knowing what is in scope. One value without a name, `width=(5)`, parses so
+    // that validation can say to write it plainly.
+    contextual_construction: $ => choice(
+      seq(
+        '(',
+        $.rhs_expression,
+        repeat(seq(',', $.rhs_expression)),
+        ')',
+      ),
+      seq(
+        field('name', $.identifier),
+        token.immediate('('),
+        optional(seq(
+          $.rhs_expression,
+          repeat(seq(',', $.rhs_expression)),
+        )),
+        ')',
+      ),
     ),
 
     // A `-` directly before a numeric literal, accepted only where a literal is grammatically
@@ -759,6 +834,7 @@ module.exports = grammar({
       $.identifier_expression,
       $.unit_literal,
       $.parenthesized_expression,
+      $.construction_expression,
       alias($._empty_braced_expression, $.values_braced_expression),
     ),
 
@@ -796,6 +872,15 @@ module.exports = grammar({
     parenthesized_expression: $ => seq(
       '(',
       $.value_expression,
+      ')',
+    ),
+
+    // `(x + 1, 20)` inside braces: the record that the place expects, from its fields' values. One
+    // value in parentheses is only grouped.
+    construction_expression: $ => seq(
+      '(',
+      $._call_argument,
+      repeat1(seq(',', $._call_argument)),
       ')',
     ),
 
@@ -1343,6 +1428,8 @@ module.exports = grammar({
       $.qualified_name,
       seq('{', '}'),
       $.numeric_pattern,
+      // Never a pattern; it parses so that validation can say so.
+      $.contextual_construction,
     ),
 
     // A numeric value pattern: range and comparison terms joined by `&&`, matched against the

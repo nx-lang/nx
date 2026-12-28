@@ -51,8 +51,23 @@ pub(super) struct ImplicitSite {
 
 impl ImplicitSite {
     /// The case as source names it: `Length.px`.
-    fn case_name(&self) -> String {
+    pub(super) fn case_name(&self) -> String {
         format!("{}.{}", self.union_name, self.case.member)
+    }
+
+    /// The case's own name.
+    pub(super) fn case_member(&self) -> &Name {
+        &self.case.member
+    }
+
+    /// The case's field that a plain value is read at.
+    pub(super) fn field(&self) -> &Name {
+        &self.field
+    }
+
+    /// The type of that field.
+    pub(super) fn field_ty(&self) -> &Type {
+        &self.field_ty
     }
 }
 
@@ -557,8 +572,14 @@ impl InferenceContext<'_> {
                     UnitSite::Type(site.union.clone())
                 }
             }
-            // A name on its own is one of the union's cases.
-            ast::Expr::Ident(_) => UnitSite::Type(site.union.clone()),
+            // Values in parentheses are the record in the field, when the field holds one.
+            ast::Expr::Construct { name: None, .. } if self.positional_site(&site.field_ty) => {
+                UnitSite::Type(site.field_ty.clone())
+            }
+            // A name, alone or with values, is one of the union's cases.
+            ast::Expr::Ident(_) | ast::Expr::Construct { .. } | ast::Expr::Call { .. } => {
+                UnitSite::Type(site.union.clone())
+            }
             _ if site.field_ty.numeric_item().is_some() && site.field_ty.units().is_empty() => {
                 UnitSite::Summand {
                     union: site.union_name.clone(),

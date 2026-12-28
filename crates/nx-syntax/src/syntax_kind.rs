@@ -114,6 +114,7 @@ pub enum SyntaxKind {
     BINARY_EXPRESSION,
     SEQUENCE_EXPRESSION,
     PARENTHESIZED_EXPRESSION,
+    CONSTRUCTION_EXPRESSION,
 
     // === Control Flow ===
     VALUE_IF_EXPRESSION,
@@ -130,6 +131,7 @@ pub enum SyntaxKind {
     COMPARISON_PATTERN,
     WHERE_CLAUSE,
     KEY_CLAUSE,
+    UNNAMED_FIELD_LIST,
 
     // === If Expression Parts ===
     VALUE_IF_SIMPLE_EXPRESSION,
@@ -166,6 +168,7 @@ pub enum SyntaxKind {
 
     // === Unbraced value forms ===
     CONTEXTUAL_NAME,
+    CONTEXTUAL_CONSTRUCTION,
 
     // === Names and Identifiers ===
     IDENTIFIER,
@@ -492,6 +495,7 @@ pub fn syntax_kind_from_str(kind: &str) -> SyntaxKind {
         "binary_expression" => SyntaxKind::BINARY_EXPRESSION,
         "sequence_expression" => SyntaxKind::SEQUENCE_EXPRESSION,
         "parenthesized_expression" => SyntaxKind::PARENTHESIZED_EXPRESSION,
+        "construction_expression" => SyntaxKind::CONSTRUCTION_EXPRESSION,
         "value_if_expression" => SyntaxKind::VALUE_IF_EXPRESSION,
         "value_if_simple_expression" => SyntaxKind::VALUE_IF_SIMPLE_EXPRESSION,
         "value_if_condition_list_expression" => SyntaxKind::VALUE_IF_CONDITION_LIST_EXPRESSION,
@@ -525,6 +529,7 @@ pub fn syntax_kind_from_str(kind: &str) -> SyntaxKind {
         "comparison_pattern" => SyntaxKind::COMPARISON_PATTERN,
         "where_clause" => SyntaxKind::WHERE_CLAUSE,
         "key_clause" => SyntaxKind::KEY_CLAUSE,
+        "unnamed_field_list" => SyntaxKind::UNNAMED_FIELD_LIST,
         "literal" => SyntaxKind::LITERAL,
         "string_literal" => SyntaxKind::STRING_LITERAL,
         "number_literal" => SyntaxKind::NUMBER_LITERAL,
@@ -538,6 +543,7 @@ pub fn syntax_kind_from_str(kind: &str) -> SyntaxKind {
         "bool_literal" => SyntaxKind::BOOL_LITERAL,
         "signed_numeric_literal" => SyntaxKind::SIGNED_NUMERIC_LITERAL,
         "contextual_name" => SyntaxKind::CONTEXTUAL_NAME,
+        "contextual_construction" => SyntaxKind::CONTEXTUAL_CONSTRUCTION,
         "identifier" => SyntaxKind::IDENTIFIER,
         "qualified_name" => SyntaxKind::QUALIFIED_NAME,
         "qualified_markup_name" => SyntaxKind::QUALIFIED_MARKUP_NAME,

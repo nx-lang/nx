@@ -31,8 +31,8 @@ const TYPE_PARAMETER_SYNTAX: &str =
      declaration, after `extends` and before every other property, with no default value, no \
      modifier, and a name that is not a primitive or built-in type";
 const UNION_DEFINITION_SYNTAX: &str =
-    "Expected: type UnionName [extends AbstractRecord] = caseName | payloadCase { prop:type } \
-     (a single-case union keeps its leading `|`)";
+    "Expected: type UnionName [extends AbstractRecord] = caseName | payloadCase { prop:type } | \
+     positionalCase(prop:type) (a single-case union keeps its leading `|`)";
 
 /// Validates a syntax tree and returns any semantic errors found.
 ///
@@ -82,8 +82,12 @@ pub fn validate(tree: &SyntaxTree, file_name: &str) -> Vec<Diagnostic> {
     // Validate the parameter list of every function type.
     validate_function_types(&root, file_name, &mut diagnostics);
 
-    // Validate that a paren-style function lists the parameters a caller may omit last.
-    validate_paren_parameter_order(&root, file_name, &mut diagnostics);
+    // Validate the list of a paren-style function, record or case: each name once, and what a
+    // caller may omit last.
+    validate_positional_lists(&root, file_name, &mut diagnostics);
+
+    // Report what a type declared with parentheses can't be, and parentheses that mean nothing.
+    crate::positional::validate_positional_declarations(&root, file_name, &mut diagnostics);
 
     // Reject a property that is both optional and defaulted, quoting the two forms it could mean.
     validate_optional_property_defaults(&root, file_name, &mut diagnostics);
@@ -98,7 +102,11 @@ pub fn validate(tree: &SyntaxTree, file_name: &str) -> Vec<Diagnostic> {
     validate_else_if(&root, None, file_name, &mut diagnostics);
 
     // Report a spread whose operand needs braces, or is missing.
-    crate::spread::validate_spreads(tree, file_name, &prose_spans(&root), &mut diagnostics);
+    let prose = prose_spans(&root);
+    crate::spread::validate_spreads(tree, file_name, &prose, &mut diagnostics);
+
+    // Report an expression among the values of an unbraced construction.
+    crate::positional::validate_unbraced_constructions(tree, file_name, &prose, &mut diagnostics);
 
     // Report number suffixes no type could accept, and malformed `units` clauses.
     crate::unit_literals::validate_unit_literals(tree, file_name, &mut diagnostics);
@@ -455,8 +463,8 @@ fn enum_replacement_form(after_keyword: &str) -> String {
     }
 }
 
-/// Drops the parse errors that a removed declaration form, a number's suffix or a spread's operand
-/// already explains.
+/// Drops the parse errors that a removed declaration form, a number's suffix, a spread's operand or
+/// an expression in an unbraced construction already explains.
 ///
 /// A recognized removed declaration reports itself by name. The parser also fails on it, and that
 /// generic "unexpected syntax here" says nothing the targeted diagnostic has not already said
@@ -472,11 +480,18 @@ pub(crate) fn suppress_parse_errors_for_removed_declarations(diagnostics: &mut V
                         | "removed-conditional-operator"
                         | crate::unit_literals::INVALID_NUMBER_SUFFIX
                         | crate::spread::INVALID_SPREAD
+                        | crate::positional::INVALID_CONSTRUCTION
                 )
             )
         })
-        .flat_map(|diagnostic| diagnostic.labels())
-        .filter(|label| label.primary)
+        .flat_map(|diagnostic| {
+            // An unbraced construction is a second label around the value that is wrong in it.
+            let whole = diagnostic.code() == Some(crate::positional::INVALID_CONSTRUCTION);
+            diagnostic
+                .labels()
+                .iter()
+                .filter(move |label| label.primary || whole)
+        })
         .map(|label| label.range)
         .collect();
 
@@ -495,7 +510,10 @@ pub(crate) fn suppress_parse_errors_for_removed_declarations(diagnostics: &mut V
             .filter(|label| label.primary)
             .any(|label| {
                 removed_spans.iter().any(|removed| {
-                    label.range.start() < removed.end() && removed.start() < label.range.end()
+                    // A token that the parser missed has an empty range.
+                    removed.contains_range(label.range)
+                        || (label.range.start() < removed.end()
+                            && removed.start() < label.range.end())
                 })
             })
     });
@@ -744,7 +762,7 @@ fn first_item_len(text: &str) -> usize {
 
 /// The offset just past the string literal whose opening `"` is at `start`, or the end of
 /// `bytes` when it is unterminated.
-fn string_literal_end(bytes: &[u8], start: usize) -> usize {
+pub(crate) fn string_literal_end(bytes: &[u8], start: usize) -> usize {
     let mut i = start + 1;
     while i < bytes.len() {
         match bytes[i] {
@@ -758,7 +776,7 @@ fn string_literal_end(bytes: &[u8], start: usize) -> usize {
 
 /// `text` with comments removed and each run of whitespace outside string literals collapsed to
 /// one space, trimmed: an operand as it reads in a one-line fix-it.
-fn code_text(text: &str) -> String {
+pub(crate) fn code_text(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len());
     let mut i = 0;
@@ -1323,65 +1341,140 @@ fn validate_function_type_ellipsis(
     );
 }
 
-/// A paren-style call binds arguments by position and may stop early, leaving the parameters it
-/// did not reach to their defaults or to empty. That works only when every parameter a caller may
-/// omit — one marked `?` or one with a default — follows every parameter it must supply, so a
-/// required parameter after an omissible one is rejected. The element form binds by name and has
-/// no such rule.
-fn validate_paren_parameter_order(
-    root: &SyntaxNode,
+/// The list of a paren-style function, or of a record or union case declared with parentheses.
+///
+/// <para>A name may be listed once. A union case's fields follow the same rule in braces, where
+/// nothing else reports it.</para>
+///
+/// <para>A call or a construction by position may stop early, leaving what it did not reach to its
+/// default or to empty. That works only when everything a caller may omit, which is marked `?` or
+/// has a default, follows everything it must supply. The element form binds by name and has no
+/// such rule.</para>
+fn validate_positional_lists(
+    node: &SyntaxNode,
     file_name: &str,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    for function in root
-        .children()
-        .filter(|child| child.kind() == SyntaxKind::FUNCTION_DEFINITION)
-    {
-        let is_paren = function
-            .child_by_field("name")
-            .is_some_and(|name| name.kind() == SyntaxKind::IDENTIFIER);
-        if !is_paren {
-            continue;
+    let has_parentheses = node.child_by_field("positional").is_some();
+    match node.kind() {
+        SyntaxKind::MODULE_DEFINITION | SyntaxKind::UNION_CASE_LIST => {
+            for child in node.children() {
+                validate_positional_lists(&child, file_name, diagnostics);
+            }
         }
+        SyntaxKind::UNION_DEFINITION => {
+            if let Some(cases) = node.child_by_field("cases") {
+                validate_positional_lists(&cases, file_name, diagnostics);
+            }
+        }
+        SyntaxKind::FUNCTION_DEFINITION => {
+            let is_paren = node
+                .child_by_field("name")
+                .is_some_and(|name| name.kind() == SyntaxKind::IDENTIFIER);
+            if is_paren {
+                validate_repeated_names(node, "parameter", file_name, diagnostics);
+                validate_omissible_last(node, "parameter", file_name, diagnostics);
+            }
+        }
+        // A record's repeated field is reported with those of its base and in either form.
+        SyntaxKind::RECORD_DEFINITION if has_parentheses => {
+            validate_omissible_last(node, "field", file_name, diagnostics);
+        }
+        SyntaxKind::UNION_CASE => {
+            validate_repeated_names(node, "field", file_name, diagnostics);
+            if has_parentheses {
+                validate_omissible_last(node, "field", file_name, diagnostics);
+            }
+        }
+        _ => {}
+    }
+}
 
-        let mut first_omissible: Option<(String, TextRange)> = None;
-        for param in function
-            .children()
-            .filter(|child| child.kind() == SyntaxKind::PROPERTY_DEFINITION)
-        {
-            let name = param
+/// The definitions in the list of `node`, each with its name.
+fn listed_properties<'tree>(node: &SyntaxNode<'tree>) -> Vec<(String, SyntaxNode<'tree>)> {
+    node.children()
+        .filter(|child| {
+            child.kind() == SyntaxKind::PROPERTY_DEFINITION
+                && !property_definition_is_type_parameter(child)
+        })
+        .map(|child| {
+            let name = child
                 .child_by_field("name")
                 .map(|name| name.text().to_string())
                 .unwrap_or_else(|| "_".to_string());
-            let omissible = param.child_by_field("optional").is_some()
-                || param.child_by_field("default").is_some();
-            match &first_omissible {
-                None if omissible => first_omissible = Some((name, param.span())),
-                Some((omissible_name, omissible_span)) if !omissible => {
-                    diagnostics.push(
-                        Diagnostic::error("required-parameter-after-omissible")
-                            .with_message(format!(
-                                "Required parameter '{name}' follows '{omissible_name}', which a \
-                                 caller may omit"
-                            ))
-                            .with_label(
-                                Label::primary(file_name, param.span())
-                                    .with_message("move this parameter before the omissible ones"),
-                            )
-                            .with_label(
-                                Label::secondary(file_name, *omissible_span)
-                                    .with_message("a caller may omit this parameter"),
-                            )
-                            .with_note(
-                                "A paren-style call binds arguments by position and may leave off \
-                                 the trailing ones, so parameters marked `?` or given a default \
-                                 come after every required parameter",
-                            )
-                            .build(),
-                    );
-                }
-                _ => {}
+            (name, child)
+        })
+        .collect()
+}
+
+fn validate_repeated_names(
+    node: &SyntaxNode,
+    member: &str,
+    file_name: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let listed = listed_properties(node);
+    for (index, (name, property)) in listed.iter().enumerate() {
+        let Some((_, first)) = listed[..index].iter().find(|(earlier, _)| earlier == name) else {
+            continue;
+        };
+        diagnostics.push(
+            Diagnostic::error(format!("duplicate-{member}"))
+                .with_message(format!("The {member} '{name}' is declared more than once"))
+                .with_label(
+                    Label::primary(file_name, property.span())
+                        .with_message(format!("rename or remove this {member}")),
+                )
+                .with_label(
+                    Label::secondary(file_name, first.span()).with_message("first declared here"),
+                )
+                .build(),
+        );
+    }
+}
+
+fn validate_omissible_last(
+    node: &SyntaxNode,
+    member: &str,
+    file_name: &str,
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    let mut first_omissible: Option<(String, TextRange)> = None;
+    for (name, property) in listed_properties(node) {
+        let omissible = property.child_by_field("optional").is_some()
+            || property.child_by_field("default").is_some();
+        match &first_omissible {
+            None if omissible => first_omissible = Some((name, property.span())),
+            Some((omissible_name, omissible_span)) if !omissible => {
+                let form = if member == "parameter" {
+                    "A paren-style call"
+                } else {
+                    "A construction by position"
+                };
+                diagnostics.push(
+                    Diagnostic::error(format!("required-{member}-after-omissible"))
+                        .with_message(format!(
+                            "Required {member} '{name}' follows '{omissible_name}', which a \
+                             caller may omit"
+                        ))
+                        .with_label(
+                            Label::primary(file_name, property.span()).with_message(format!(
+                                "move this {member} before the omissible ones"
+                            )),
+                        )
+                        .with_label(
+                            Label::secondary(file_name, *omissible_span)
+                                .with_message(format!("a caller may omit this {member}")),
+                        )
+                        .with_note(format!(
+                            "{form} binds values by position and may leave off the trailing \
+                             ones, so {member}s marked `?` or given a default come after every \
+                             required {member}"
+                        ))
+                        .build(),
+                );
             }
+            _ => {}
         }
     }
 }
@@ -1686,6 +1779,20 @@ fn validate_type_parameter_definition(
     // property list refuses them. The two differ only in what they call the properties that follow.
     let member = match parent_kind {
         Some(SyntaxKind::COMPONENT_SIGNATURE) => "prop",
+        Some(SyntaxKind::RECORD_DEFINITION)
+            if parent
+                .as_ref()
+                .is_some_and(|record| record.child_by_field("positional").is_some()) =>
+        {
+            reject(
+                format!(
+                    "Type parameter '{name}' is not supported in a type declared with `( )`; \
+                     declare the type with `{{ }}`"
+                ),
+                "a type with type parameters is declared with `{ }`",
+            );
+            return;
+        }
         Some(SyntaxKind::RECORD_DEFINITION) => "field",
         _ => {
             let context = match parent_kind {
@@ -2272,7 +2379,8 @@ fn analyze_error_context(
                 return (
                     "Invalid record definition".to_string(),
                     Some(
-                        "Expected: [abstract] type RecordName [extends BaseRecord] = { prop:type }"
+                        "Expected: [abstract] type RecordName [extends BaseRecord] = { prop:type } or \
+                         type RecordName [extends BaseRecord] = (prop:type, prop:type)"
                             .to_string(),
                     ),
                 );
@@ -2392,7 +2500,8 @@ fn analyze_error_context(
         return (
             "Invalid record definition".to_string(),
             Some(
-                "Expected: [abstract] type RecordName [extends BaseRecord] = { prop:type }"
+                "Expected: [abstract] type RecordName [extends BaseRecord] = { prop:type } or \
+                         type RecordName [extends BaseRecord] = (prop:type, prop:type)"
                     .to_string(),
             ),
         );

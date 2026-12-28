@@ -313,6 +313,10 @@ impl LoweringContext {
                 span: pattern_node.span(),
             });
         }
+        if pattern_node.kind() == SyntaxKind::CONTEXTUAL_CONSTRUCTION {
+            // Validation has reported a construction in a pattern.
+            return self.error_expr(pattern_node.span());
+        }
         if pattern_node.kind() == SyntaxKind::QUALIFIED_NAME {
             // A single-segment pattern is a contextual name resolved against the scrutinee's type,
             // not a lexical identifier. Qualified patterns (`LoadState.idle`) keep their existing
@@ -893,6 +897,7 @@ impl LoweringContext {
                     ..field.clone()
                 })
                 .collect(),
+            positional: false,
             key: None,
             doc: None,
             span,
@@ -911,6 +916,7 @@ impl LoweringContext {
                     name: field.name.clone(),
                     implicit: None,
                     fields: Vec::new(),
+                    positional: false,
                     units: None,
                     doc: field.doc.clone(),
                     span: field.span,
@@ -952,6 +958,7 @@ impl LoweringContext {
                     ..field.clone()
                 })
                 .collect(),
+            positional: false,
             key: None,
             doc: None,
             span,
@@ -998,6 +1005,7 @@ impl LoweringContext {
             base: base.map(|base| props_record_name(base.as_str())),
             type_params: type_params.to_vec(),
             properties: fields.clone(),
+            positional: false,
             key: None,
             doc: None,
             span,
@@ -1343,6 +1351,7 @@ impl LoweringContext {
                                 .map(|base| Name::new(base.text())),
                             type_params: Vec::new(),
                             properties: self.lower_record_fields_from_node(emit_node, false),
+                            positional: false,
                             key: None,
                             doc: self.doc_for(emit_node),
                             span: emit_node.span(),
@@ -2138,6 +2147,30 @@ impl LoweringContext {
                 })
             }
 
+            // Values in parentheses that construct what their site expects, `(10, 20)`, and without
+            // braces a union's case, `rotate(45)`.
+            SyntaxKind::CONTEXTUAL_CONSTRUCTION | SyntaxKind::CONSTRUCTION_EXPRESSION => {
+                let name_node = node.child_by_field("name");
+                let name = name_node.map(|name| Name::new(name.text()));
+                let args: Vec<ExprId> = node
+                    .children()
+                    .filter(|child| {
+                        !child.kind().is_comment()
+                            && name_node.map_or(true, |name| name.span() != child.span())
+                    })
+                    .map(|value| self.lower_expr(value))
+                    .collect();
+                // Validation has reported parentheses around one value, which stays that value.
+                if let (None, [only]) = (&name, args.as_slice()) {
+                    return *only;
+                }
+                self.alloc_expr(Expr::Construct {
+                    name,
+                    args,
+                    span: node.span(),
+                })
+            }
+
             // `-` directly before a numeric literal, folded to a negative literal.
             SyntaxKind::SIGNED_NUMERIC_LITERAL => node
                 .children()
@@ -2769,6 +2802,7 @@ impl LoweringContext {
     }
 
     fn lower_record_like_definition(&mut self, node: SyntaxNode, kind: RecordKind) -> RecordDef {
+        let is_plain = kind == RecordKind::Plain;
         let name = node
             .child_by_field("name")
             .map(|n| Name::new(n.text()))
@@ -2776,13 +2810,13 @@ impl LoweringContext {
 
         // Only a `type` record takes type parameters; validation has already rejected a
         // `Name:type` definition in an `action`, so lowering leaves one out of both lists.
-        let type_params = if kind == RecordKind::Plain {
+        let type_params = if is_plain {
             self.lower_type_parameters(node)
         } else {
             Vec::new()
         };
         let properties = self.lower_record_fields_from_node(node, false);
-        let key = self.lower_key_clauses(node, kind == RecordKind::Plain);
+        let key = self.lower_key_clauses(node, is_plain);
         for field in &properties {
             if let Some(param) = type_params.iter().find(|param| param.name == field.name) {
                 self.add_diagnostic(
@@ -2807,6 +2841,8 @@ impl LoweringContext {
                 .map(|base| Name::new(base.text())),
             type_params,
             properties,
+            // Validation has reported an action with parentheses.
+            positional: is_plain && node.child_by_field("positional").is_some(),
             key,
             doc: self.doc_for(node),
             span: node.span(),
@@ -2836,6 +2872,9 @@ impl LoweringContext {
                     "misplaced-key-clause: only a `type` record may declare a key",
                     entry.span(),
                 );
+            } else if node.child_by_field("positional").is_some() {
+                // Validation has reported it: a type with a key is declared with braces.
+                continue;
             } else if position != 0 || key.is_some() {
                 self.add_diagnostic(
                     "misplaced-key-clause: the key clause must be the first line of the record body",
@@ -2912,6 +2951,7 @@ impl LoweringContext {
                 .child_by_field("implicit")
                 .map(|modifier| modifier.span()),
             fields,
+            positional: node.child_by_field("positional").is_some(),
             units: lower_units(node),
             doc: self.doc_for(node),
             span: node.span(),

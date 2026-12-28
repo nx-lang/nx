@@ -183,6 +183,7 @@ pub fn complete_property_unions(module: &mut PreparedModule) {
                     name: field.name.clone(),
                     implicit: None,
                     fields: Vec::new(),
+                    positional: false,
                     units: None,
                     doc: field.doc.clone(),
                     span: field.span,

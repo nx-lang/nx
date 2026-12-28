@@ -2,9 +2,9 @@
 
 use crate::{
     order::{cycle_diagnostic, Order, OrderedModule, Untyped},
-    resolve_doc_links, ConstraintCheckSite, ContextualResolution, FunctionValueCall, ImplicitCase,
-    InferenceContext, InferredTypes, ModuleInferredTypes, ResolvedDocLink, SpreadSite, Type,
-    TypeEnvironment, UnionType, UnitLiteral, UnitMeaning,
+    resolve_doc_links, ConstraintCheckSite, Construction, ConstructionTarget, ContextualResolution,
+    FunctionValueCall, ImplicitCase, InferenceContext, InferredTypes, ModuleInferredTypes,
+    ResolvedDocLink, SpreadSite, Type, TypeEnvironment, UnionType, UnitLiteral, UnitMeaning,
 };
 use nx_diagnostics::{Diagnostic, Label, Severity};
 use nx_hir::{
@@ -73,6 +73,11 @@ pub struct ModuleArtifact {
     /// <para>After checking, such a literal is the number or the union case it means, so this is
     /// what tells an editor its unit and the type that gave it a meaning.</para>
     pub unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    /// What each construction by position constructs: `(10, 20)`, `Point(10, 20)` or `rotate(45)`.
+    ///
+    /// <para>After checking, it is the record or the case with its fields named, so this is what
+    /// tells an editor that the author wrote it by position.</para>
+    pub constructions: FxHashMap<ExprId, Construction>,
     /// The case each value that was read as a union's implicit case became, by the value.
     ///
     /// <para>After checking, the case is what stands at the site, with the value in its field. This
@@ -444,6 +449,7 @@ struct CheckedModule {
     override_bindings: FxHashMap<ExprId, Name>,
     with_sites: FxHashMap<ExprId, crate::infer::WithSite>,
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    constructions: FxHashMap<ExprId, Construction>,
     props_reads: FxHashMap<ExprId, Name>,
     props_values: FxHashMap<ExprId, Vec<(Name, Type)>>,
     spread_reads: crate::infer::SpreadReads,
@@ -490,6 +496,7 @@ impl CheckedModule {
         let override_bindings = ctx.override_bindings().clone();
         let with_sites = ctx.with_sites().clone();
         let unit_literals = ctx.unit_literals().clone();
+        let constructions = ctx.constructions();
         let props_reads = ctx.props_reads().clone();
         let props_values = ctx.props_values().clone();
         let spread_reads = ctx.spread_reads().clone();
@@ -518,6 +525,7 @@ impl CheckedModule {
             override_bindings,
             with_sites,
             unit_literals,
+            constructions,
             props_reads,
             props_values,
             spread_reads,
@@ -564,6 +572,7 @@ fn finish_module(
         override_bindings,
         with_sites,
         mut unit_literals,
+        mut constructions,
         props_reads,
         props_values,
         spread_reads,
@@ -627,6 +636,25 @@ fn finish_module(
                     .build(),
             );
         }
+        for (id, expr) in prepared_module.raw_module().exprs() {
+            let is_pending = matches!(expr, ast::Expr::Construct { .. } | ast::Expr::Call { .. })
+                && type_env.get_expr_type(id) == Some(&Type::PendingUnits);
+            if !is_pending {
+                continue;
+            }
+            diagnostics.push(
+                Diagnostic::error("construction-without-type")
+                    .with_message(
+                        "Nothing here says what these values are: the value they are used with \
+                         has no known type; add a type annotation where that value is declared",
+                    )
+                    .with_label(Label::primary(
+                        file_name,
+                        prepared_module.raw_module().expr_span(id),
+                    ))
+                    .build(),
+            );
+        }
         // The same goes for a value of unknown type at a union with an implicit case: whether it
         // is one of the union's, or a plain value to read as that case, is not known.
         for (id, _) in prepared_module.raw_module().exprs() {
@@ -679,6 +707,16 @@ fn finish_module(
         };
         type_env.set_expr_type(created, ty);
     }
+
+    // Values in parentheses become the record or the case that they construct, on the same terms.
+    let construction_rewrites: Vec<_> = constructions
+        .iter()
+        .filter_map(|(expr, construction)| {
+            let rewrite = construction_rewrite(construction)?;
+            Some((*expr, rewrite, construction.fields.clone()))
+        })
+        .collect();
+    nx_hir::apply_constructions(&mut prepared_module, construction_rewrites);
 
     // A numeric literal that took a type from its site becomes a literal of that width, for the
     // same reason and at the same point: below here, `24` at a float property is the float literal
@@ -832,6 +870,9 @@ fn finish_module(
         if let Some(literal) = unit_literals.remove(&created.site) {
             unit_literals.insert(created.value, literal);
         }
+        if let Some(construction) = constructions.remove(&created.site) {
+            constructions.insert(created.value, construction);
+        }
         let written = checked_values.get(&created.site).copied();
         written_cases.insert(written.unwrap_or(created.value), implicit.clone());
     }
@@ -854,6 +895,7 @@ fn finish_module(
         function_value_calls,
         names_that_are_no_case,
         unit_literals,
+        constructions,
         spreads: spread_sites,
         implicit_cases: written_cases,
         range_for_expressions,
@@ -874,6 +916,18 @@ fn unit_rewrite(literal: &UnitLiteral) -> Option<UnitRewrite> {
             field: field.clone(),
             value: value.clone(),
         },
+    })
+}
+
+/// The rewrite that makes values in parentheses what they construct, or `None` for a case of a
+/// union with no known declaration.
+fn construction_rewrite(construction: &Construction) -> Option<nx_hir::ConstructionRewrite> {
+    Some(match &construction.target {
+        ConstructionTarget::Record(named) => nx_hir::ConstructionRewrite::Record {
+            record: named.name.clone(),
+            declared_in: named.origin().cloned(),
+        },
+        ConstructionTarget::Case(case) => nx_hir::ConstructionRewrite::Case(case_rewrite(case)?),
     })
 }
 
@@ -1019,6 +1073,7 @@ fn module_artifact(
         function_value_calls: FxHashMap::default(),
         names_that_are_no_case: FxHashMap::default(),
         unit_literals: FxHashMap::default(),
+        constructions: FxHashMap::default(),
         spreads: FxHashMap::default(),
         implicit_cases: FxHashMap::default(),
         range_for_expressions: FxHashSet::default(),

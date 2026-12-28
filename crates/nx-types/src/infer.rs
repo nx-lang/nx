@@ -27,14 +27,17 @@ mod bare_cases;
 mod constraints;
 mod implicit;
 mod keys;
+mod positional;
 mod spread;
 mod units;
 mod with;
 
 pub use constraints::{pattern_interval_at, ConstraintCheckSite};
-use implicit::BindingReport;
 pub use implicit::ImplicitCase;
+use implicit::{BindingReport, CaseField, ImplicitSite};
 pub use keys::LoopKey;
+use positional::{count_problem, BindingPlace, CallErrors, ConstructionState};
+pub use positional::{Construction, ConstructionTarget};
 pub use spread::{FieldPresence, SpreadField, SpreadRead, SpreadReads, SpreadSite};
 use spread::{PropsScope, SpreadOperand};
 pub use units::{UnitLiteral, UnitMeaning};
@@ -542,6 +545,12 @@ pub struct InferenceContext<'a> {
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
     /// The numbers with a unit that were reported to mean nothing where they are written.
     rejected_unit_literals: FxHashSet<ExprId>,
+    /// What each construction by position became, and the calls that are one.
+    constructions: FxHashMap<ExprId, ConstructionState>,
+    /// The errors of calls whose function has the name of a case.
+    call_errors: CallErrors,
+    /// The binding being checked, for messages about the value written there.
+    binding_place: Option<BindingPlace>,
     /// The matches that leave a value unmatched without an `else`, so that they also give the empty
     /// value. A site that gives an arm its type types the match again.
     uncovered_matches: FxHashSet<ExprId>,
@@ -668,6 +677,9 @@ impl<'a> InferenceContext<'a> {
             loop_keys: FxHashMap::default(),
             unit_literals: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
+            constructions: FxHashMap::default(),
+            call_errors: CallErrors::default(),
+            binding_place: None,
             uncovered_matches: FxHashSet::default(),
             implicit_cases: FxHashMap::default(),
             unknown_implicit_values: FxHashMap::default(),
@@ -705,6 +717,7 @@ impl<'a> InferenceContext<'a> {
         self.validate_local_record_keys();
         self.validate_units_clauses();
         self.validate_implicit_cases();
+        self.validate_positional_bases();
         for item in module.items() {
             match item {
                 Item::Function(function) if function.return_type.is_some() => {
@@ -982,6 +995,7 @@ impl<'a> InferenceContext<'a> {
             // Literals have known types
             ast::Expr::Literal(lit) => self.infer_literal(lit),
             ast::Expr::SuffixedLiteral { .. } => self.infer_suffixed_literal(expr_id),
+            ast::Expr::Construct { args, .. } => self.infer_construct(expr_id, args),
             // A numeric pattern is typed by the match that holds it, against the scrutinee.
             ast::Expr::NumericPattern { .. } => Type::Error,
             // A check is inserted after analysis; a re-inference reads it as its interval.
@@ -1133,103 +1147,10 @@ impl<'a> InferenceContext<'a> {
                 // up: a parameter or local named `merge` is invisible at a call.
                 if let Some(intrinsic) = self.intrinsic_callee(*func) {
                     self.infer_intrinsic_call(intrinsic, args, *span)
+                } else if let Some(ty) = self.infer_construction_call(expr_id, *func, args, *span) {
+                    ty
                 } else {
-                    // Only a resolved type target is a record constructor. Value bindings and
-                    // declared functions retain their existing invocation rules.
-                    if let Some(name) = self.flattened_expr_name(*func) {
-                        let root = Name::new(name.as_str().split('.').next().unwrap());
-                        if self.env.lookup(&root).is_none()
-                            && self.resolve_record_definition(&name).is_some()
-                        {
-                            self.error(
-                                "record-construction-requires-element",
-                                format!("Records require element syntax with named properties, such as `<{name} ... />`."),
-                                *span,
-                            );
-                            for arg in args {
-                                self.infer_expr(*arg);
-                            }
-                            return Type::Error;
-                        }
-                    }
-                    let func_ty = self.infer_expr(*func);
-
-                    // A function reference value cannot be called at all: its parameters are not
-                    // stated, so no argument could be checked.
-                    if func_ty.item().is_any_function() {
-                        let name = match self.expr(*func) {
-                            ast::Expr::Ident(name) => Some(name.clone()),
-                            _ => None,
-                        };
-                        self.report_function_reference_call(name.as_ref(), &func_ty, *span);
-                        for arg in args {
-                            self.infer_expr(*arg);
-                        }
-                        return Type::Error;
-                    }
-
-                    // An element-style function binds its arguments by name only: its signature
-                    // lists them as attributes, in no order a caller is meant to rely on. Any
-                    // other declared function takes them by position.
-                    let declared = self.declared_function_callee(*func);
-
-                    // A function-typed value is called as an element, never by position: the
-                    // value's own declaration may order — or omit — parameters differently from
-                    // the type, so positions would mean nothing at run time.
-                    let value_params = match &declared {
-                        Some(_) => None,
-                        None => func_ty
-                            .item()
-                            .function_parts()
-                            .map(|(params, _)| params.to_vec()),
-                    };
-                    if let Some(params) = value_params {
-                        self.report_function_value_call(*func, &params, *span);
-                        for arg in args {
-                            self.infer_expr(*arg);
-                        }
-                        return Type::Error;
-                    }
-
-                    if let Some(callee) = declared
-                        .as_ref()
-                        .filter(|callee| callee.form == nx_hir::FunctionForm::Element)
-                    {
-                        let form = std::iter::once(format!("<{}", callee.name))
-                            .chain(callee.params.iter().map(|(name, _)| format!("{name}=...")))
-                            .collect::<Vec<_>>()
-                            .join(" ")
-                            + " />";
-                        self.error(
-                            "positional-call-of-element-function",
-                            format!(
-                                "'{}' is declared in element style, so its arguments bind by \
-                                 name; call it as an element, {form}",
-                                callee.name
-                            ),
-                            *span,
-                        );
-                        for arg in args {
-                            self.infer_expr(*arg);
-                        }
-                        return Type::Error;
-                    }
-
-                    // A call may leave off the trailing parameters a caller may omit; the function
-                    // fills each with its default, or with empty.
-                    let required = declared.as_ref().map(|callee| {
-                        callee
-                            .params
-                            .iter()
-                            .rposition(|(_, omissible)| !omissible)
-                            .map_or(0, |last| last + 1)
-                    });
-
-                    // Infer argument types
-                    let arg_tys: Vec<_> =
-                        args.iter().map(|arg| self.infer_for_site(*arg)).collect();
-
-                    self.infer_call(&func_ty, args, &arg_tys, required, *span)
+                    self.infer_function_call(expr_id, *func, args, *span)
                 }
             }
 
@@ -1292,6 +1213,7 @@ impl<'a> InferenceContext<'a> {
                     for element in elements {
                         self.infer_for_site(*element);
                     }
+                    self.report_separated_values(elements);
                     if self.any_pending(elements) {
                         Type::PendingUnits
                     } else {
@@ -1349,14 +1271,18 @@ impl<'a> InferenceContext<'a> {
                         if is_fieldless {
                             case_ty
                         } else {
-                            self.error(
-                                "payload-union-case-requires-constructor",
+                            let message = if case.positional {
                                 format!(
-                                    "Union case '{}.{}' requires element-style payload construction",
-                                    union_name, case_name
-                                ),
-                                *span,
-                            );
+                                    "Union case '{union_name}.{case_name}' takes values; write \
+                                     `{name}(...)`"
+                                )
+                            } else {
+                                format!(
+                                    "Union case '{union_name}.{case_name}' requires element-style \
+                                     payload construction"
+                                )
+                            };
+                            self.error("payload-union-case-requires-constructor", message, *span);
                             Type::Error
                         }
                     } else if let Some(union_info) = self.union_info_for_expr(*base) {
@@ -3855,11 +3781,107 @@ impl<'a> InferenceContext<'a> {
         }
     }
 
+    /// Infers a call of a function, and says of its errors which are its own, for the hint that the
+    /// union expected there has a case of the function's name.
+    fn infer_function_call(
+        &mut self,
+        expr: ExprId,
+        func: ExprId,
+        args: &[ExprId],
+        span: TextSpan,
+    ) -> Type {
+        let func_ty = self.infer_expr(func);
+        let before = self.diagnostics.len();
+
+        // A function reference value cannot be called at all: its parameters are not
+        // stated, so no argument could be checked.
+        if func_ty.item().is_any_function() {
+            let name = match self.expr(func) {
+                ast::Expr::Ident(name) => Some(name.clone()),
+                _ => None,
+            };
+            self.report_function_reference_call(name.as_ref(), &func_ty, span);
+            self.record_call_error(expr, before);
+            for arg in args {
+                self.infer_expr(*arg);
+            }
+            return Type::Error;
+        }
+
+        // An element-style function binds its arguments by name only: its signature
+        // lists them as attributes, in no order a caller is meant to rely on. Any
+        // other declared function takes them by position.
+        let declared = self.declared_function_callee(func);
+
+        // A function-typed value is called as an element, never by position: the
+        // value's own declaration may order — or omit — parameters differently from
+        // the type, so positions would mean nothing at run time.
+        let value_params = match &declared {
+            Some(_) => None,
+            None => func_ty
+                .item()
+                .function_parts()
+                .map(|(params, _)| params.to_vec()),
+        };
+        if let Some(params) = value_params {
+            self.report_function_value_call(func, &params, span);
+            self.record_call_error(expr, before);
+            for arg in args {
+                self.infer_expr(*arg);
+            }
+            return Type::Error;
+        }
+
+        if let Some(callee) = declared
+            .as_ref()
+            .filter(|callee| callee.form == nx_hir::FunctionForm::Element)
+        {
+            let form = std::iter::once(format!("<{}", callee.name))
+                .chain(callee.params.iter().map(|(name, _)| format!("{name}=...")))
+                .collect::<Vec<_>>()
+                .join(" ")
+                + " />";
+            self.error(
+                "positional-call-of-element-function",
+                format!(
+                    "'{}' is declared in element style, so its arguments bind by \
+                     name; call it as an element, {form}",
+                    callee.name
+                ),
+                span,
+            );
+            self.record_call_error(expr, before);
+            for arg in args {
+                self.infer_expr(*arg);
+            }
+            return Type::Error;
+        }
+
+        // A call may leave off the trailing parameters a caller may omit; the function
+        // fills each with its default, or with empty.
+        let required = declared.as_ref().map(|callee| {
+            callee
+                .params
+                .iter()
+                .rposition(|(_, omissible)| !omissible)
+                .map_or(0, |last| last + 1)
+        });
+
+        // Infer argument types
+        let arg_tys: Vec<_> = args.iter().map(|arg| self.infer_for_site(*arg)).collect();
+
+        let before = self.diagnostics.len();
+        let ty = self.infer_call(func, &func_ty, args, &arg_tys, required, span);
+        self.record_call_error(expr, before);
+        ty
+    }
+
     /// Infers the result type of a function call. `required` is how many leading arguments the
     /// call must supply when the callee is a declaration that lets trailing ones be omitted;
     /// otherwise every parameter is required.
     fn infer_call(
         &mut self,
+        func: ExprId,
         func_ty: &Type,
         args: &[ExprId],
         arg_tys: &[Type],
@@ -3877,35 +3899,31 @@ impl<'a> InferenceContext<'a> {
             Type::Function { params, ret } => {
                 // Check argument count
                 let required = required.unwrap_or(params.len()).min(params.len());
-                if arg_tys.len() < required || arg_tys.len() > params.len() {
-                    let expected = if required == params.len() {
-                        params.len().to_string()
-                    } else {
-                        format!("{} to {}", required, params.len())
+                let names: Vec<&str> = params.iter().map(|param| param.name.as_str()).collect();
+                if let Some(problem) = count_problem("argument", &names, required, args.len()) {
+                    let callee = match self.flattened_expr_name(func) {
+                        Some(name) => format!("'{name}'"),
+                        None => "Function".to_string(),
                     };
-                    self.error(
-                        "arg-count-mismatch",
-                        format!(
-                            "Function expects {} arguments, got {}",
-                            expected,
-                            arg_tys.len()
-                        ),
-                        span,
-                    );
+                    self.error("arg-count-mismatch", format!("{callee} {problem}"), span);
+                    for arg in args {
+                        self.abandon(*arg);
+                    }
                     return Type::Error;
                 }
 
                 // Check argument types against each parameter's read type, so an optional
                 // parameter accepts `{}` and a `?` value. The argument expression is passed so a
                 // literal written there can take the parameter's type.
-                for (i, (param, arg_ty)) in params.iter().zip(arg_tys.iter()).enumerate() {
+                for (param, (arg, arg_ty)) in params.iter().zip(args.iter().zip(arg_tys)) {
+                    let at = self.expr_span(*arg);
                     self.check_typed_binding_for(
-                        args.get(i).copied(),
+                        Some(*arg),
                         arg_ty,
                         &param.read_type(),
-                        span,
+                        at,
                         "type-mismatch",
-                        format!("Argument {}", i),
+                        format!("Parameter '{}'", param.name),
                         param.name.as_str(),
                     );
                 }
@@ -7307,12 +7325,15 @@ impl<'a> InferenceContext<'a> {
                 return Some(resolved);
             }
 
+            let requires = match case.positional {
+                true => "takes values",
+                false => "requires element-style payload construction",
+            };
             self.error(
                 "payload-union-case-requires-constructor",
                 format!(
-                    "Union case '{}.{}' requires element-style payload construction; write \
-                     `<{}.{} ... />`",
-                    union_name, case_name, union_name, case_name
+                    "Union case '{union_name}.{case_name}' {requires}; write `{}`",
+                    self.case_constructor(&entry, case)
                 ),
                 span,
             );
@@ -7575,6 +7596,31 @@ impl<'a> InferenceContext<'a> {
         );
         let property = is_property.then_some(site);
 
+        let previous_place = expr.map(|expr| {
+            self.hint_at_hidden_cases(expr, expected, property);
+            self.enter_binding(expr, &context, property, expected)
+        });
+        let accepted =
+            self.check_binding_at(expr, actual, expected, span, code, context, site, property);
+        if let Some(previous) = previous_place {
+            self.binding_place = previous;
+        }
+        accepted
+    }
+
+    /// [`Self::check_typed_binding_for`], once the place is known to messages about the value.
+    #[allow(clippy::too_many_arguments)]
+    fn check_binding_at(
+        &mut self,
+        expr: Option<ExprId>,
+        actual: &Type,
+        expected: &Type,
+        span: TextSpan,
+        code: &str,
+        context: String,
+        site: &str,
+        property: Option<&str>,
+    ) -> bool {
         // A value that is not one of the union's is read as its implicit case. A bare name is
         // always one of the union's.
         if let Some(expr) = expr.filter(|_| !matches!(actual, Type::ContextualName(_))) {
@@ -8597,6 +8643,17 @@ impl<'a> InferenceContext<'a> {
         &self.spread_reads
     }
 
+    /// Returns what each construction by position constructs.
+    pub fn constructions(&self) -> FxHashMap<ExprId, Construction> {
+        let built = self.constructions.iter().filter_map(|(expr, state)| {
+            let ConstructionState::Built(construction) = state else {
+                return None;
+            };
+            Some((*expr, construction.clone()))
+        });
+        built.collect()
+    }
+
     /// Returns what each spread sets, by its operand.
     pub fn spread_sites(&self) -> &FxHashMap<ExprId, SpreadSite> {
         &self.spread_sites
@@ -8618,6 +8675,7 @@ impl<'a> InferenceContext<'a> {
     /// in.</para>
     pub fn finish(mut self) -> (TypeEnvironment, Vec<Diagnostic>) {
         self.report_bare_names();
+        self.apply_call_hints();
         let mut diagnostics = without_repeats(self.diagnostics);
         diagnostics.sort_by_key(|diagnostic| {
             diagnostic
@@ -10407,6 +10465,15 @@ mod tests {
         };
         module.add_item(Item::Function(compute_fn));
 
+        let names: Vec<_> = module
+            .exprs()
+            .filter(|(_, expr)| matches!(expr, Expr::Ident(_)))
+            .map(|(id, _)| id)
+            .collect();
+        for name in names {
+            module.set_expr_span(name, span);
+        }
+
         let prepared = prepared(&module);
         let mut ctx = InferenceContext::new(&prepared);
         for item in module.items() {
@@ -10446,6 +10513,7 @@ mod tests {
             base: None,
             cases: vec![
                 UnionCaseDef {
+                    positional: false,
                     name: Name::new("north"),
                     implicit: None,
                     fields: Vec::new(),
@@ -10454,6 +10522,7 @@ mod tests {
                     span,
                 },
                 UnionCaseDef {
+                    positional: false,
                     name: Name::new("south"),
                     implicit: None,
                     fields: Vec::new(),
@@ -10501,6 +10570,7 @@ mod tests {
             visibility: nx_hir::Visibility::Export,
             base: None,
             cases: vec![UnionCaseDef {
+                positional: false,
                 name: Name::new("active"),
                 implicit: None,
                 fields: Vec::new(),
@@ -10538,6 +10608,7 @@ mod tests {
             visibility: nx_hir::Visibility::Export,
             base: None,
             cases: vec![UnionCaseDef {
+                positional: false,
                 name: Name::new("active"),
                 implicit: None,
                 fields: Vec::new(),
@@ -10587,6 +10658,7 @@ mod tests {
             visibility: nx_hir::Visibility::Export,
             base: None,
             cases: vec![UnionCaseDef {
+                positional: false,
                 name: Name::new("north"),
                 implicit: None,
                 fields: Vec::new(),

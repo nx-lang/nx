@@ -3539,6 +3539,7 @@ fn parse_failure_artifact(
         range_for_expressions: Default::default(),
         loop_keys: Default::default(),
         unit_literals: Default::default(),
+        constructions: Default::default(),
         spreads: Default::default(),
         implicit_cases: Default::default(),
         inferred_types: Default::default(),
@@ -4536,6 +4537,7 @@ fn build_interface_item(
                         .iter()
                         .map(union_case_field_to_interface_field)
                         .collect(),
+                    positional: case.positional,
                     units: case.units.clone(),
                     doc: case.doc.clone(),
                     span: case.span,
@@ -4553,6 +4555,7 @@ fn build_interface_item(
                 .iter()
                 .map(record_field_to_interface_field)
                 .collect(),
+            positional: record_def.positional,
             key: record_def.key.clone(),
             span: record_def.span,
         },

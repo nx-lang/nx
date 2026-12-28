@@ -254,6 +254,15 @@ pub(crate) fn list_names<'a>(names: impl Iterator<Item = &'a str>) -> String {
     }
 }
 
+/// What an author can write instead, joined as a sentence lists alternatives.
+pub(crate) fn list_or(forms: &[String]) -> String {
+    match forms.split_last() {
+        None => String::new(),
+        Some((only, [])) => only.clone(),
+        Some((last, rest)) => format!("{} or {last}", rest.join(", ")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

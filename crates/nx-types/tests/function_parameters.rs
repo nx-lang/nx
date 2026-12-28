@@ -58,15 +58,15 @@ fn a_positional_call_leaves_out_trailing_parameters() {
 fn a_positional_call_must_reach_every_required_parameter() {
     assert_one_error(
         "let f(a:int, b:int = 2, c?:int) = { a }\nlet x = { f() }",
-        "Function expects 1 to 3 arguments, got 0",
+        "needs an argument for `a`",
     );
     assert_one_error(
         "let f(a:int, b:int = 2) = { a }\nlet x = { f(1, 2, 3) }",
-        "Function expects 1 to 2 arguments, got 3",
+        "takes 1 to 2 arguments, ",
     );
     assert_one_error(
         "let f(a:int, b:int) = { a }\nlet x = { f(1) }",
-        "Function expects 2 arguments, got 1",
+        "needs an argument for ",
     );
 }
 

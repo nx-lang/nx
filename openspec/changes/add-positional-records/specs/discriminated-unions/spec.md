@@ -238,8 +238,8 @@ case by its name, and SHALL NOT accept its values without the name.
 - **THEN** the error SHALL be the one that `function-values` defines, with the element form, and SHALL also show `transform=rotate(45)` for the case
 
 #### Scenario: A site typed by one case
-- **WHEN** a parameter is typed `Transform.translate`
-- **THEN** `translate(10, 5)` SHALL be accepted there, and `(10, 5)` SHALL be an error that shows it
+- **WHEN** a match on `t: Transform` narrows `t` to its case `translate`, and that branch compares `t` with a value
+- **THEN** `{t == translate(10, 5)}` SHALL be accepted there, and `{t == (10, 5)}` SHALL be an error that shows it
 
 #### Scenario: A comparison and a branch
 - **WHEN** a file writes `{t == rotate(45)}` with `t: Transform`, and `transform={if on { rotate(45) } else { none }}`
