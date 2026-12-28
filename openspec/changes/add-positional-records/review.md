@@ -291,7 +291,7 @@ language service with edits on every positional node, 2,200 through the CLI).
 Counts: High 0, Medium 1, Low 6. No crash, no wrong value, no wrong IR, and no regression of a program or
 message that `origin/main` accepts was found.
 
-### 🟡 Fixed - RF25 Completion of the first value of `(…)` without a name offers the general list
+### ✅ Verified - RF25 Completion of the first value of `(…)` without a name offers the general list
 - **Severity:** Medium
 - **Confidence:** High (run)
 - **Evidence:** `specs/editor-language-service`: "Completion in a value's place SHALL offer what it offers at an
@@ -307,8 +307,9 @@ message that `origin/main` accepts was found.
   take the record from the type expected at its place (the attribute's or the enclosing field's) and complete
   the value by its index. Add tests for `(⟨⟩)`, `(id⟨⟩)` and the nested form.
 - **Fix:** `positional_value_completions` asks for the first of two values when the cursor's is the only one in unnamed, unbraced parentheses, so the checker sees a construction. Tests for `(⟨⟩)`, `(id⟨⟩)`, a `let` and the nested form.
+- **Verification:** `step=(⟨⟩)`, `step=(id⟨⟩)`, `let s: Step = (⟨⟩)`, `w=((⟨⟩), 1)`, with a comment beside the cursor, after multi-byte text and with CRLF all offer `idle busy` (Node binding on a fresh build); `(idle, ⟨⟩)` and `move(⟨⟩)` as before; `n=(⟨⟩)` at a number, text and strings keep the general list. Left over: both levels empty, `w=((⟨⟩))`, see RF33.
 
-### 🟡 Fixed - RF26 A standard function that hides a case gives no hint of the case
+### ✅ Verified - RF26 A standard function that hides a case gives no hint of the case
 - **Severity:** Low
 - **Confidence:** High (run)
 - **Evidence:** `specs/discriminated-unions`, "A positional case is constructed by its own name…": a visible
@@ -321,8 +322,9 @@ message that `origin/main` accepts was found.
 - **Recommendation:** call `record_call_error` around `infer_intrinsic_call` as `infer_function_call` does, and
   add the scenario to `crates/nx-types/tests/positional_records.rs`.
 - **Fix:** The error of a standard function's call is recorded like that of any other call, so the hint is added. New test `a_standard_function_wins_in_braces`.
+- **Verification:** `{merge(1)}`, `{merge(1, 2)}` and `{apply(1)}` at a union with such a case carry the hint; `t=merge(2)` is the case; `{merge(1)}` where no case has the name gets no hint. Test `a_standard_function_wins_in_braces` passes.
 
-### 🟡 Fixed - RF27 Visual shows values that the checker gave no record as an element without labels or parentheses
+### ✅ Verified - RF27 Visual shows values that the checker gave no record as an element without labels or parentheses
 - **Severity:** Low
 - **Confidence:** High (DOM of the built viewer)
 - **Evidence:** `specs/viewer`: "In code that reads as written, it SHALL keep its parentheses"; `specs/source-tree`:
@@ -335,8 +337,9 @@ message that `origin/main` accepts was found.
 - **Recommendation:** where a positional element has no `declaration`, write it as source (`"written"`, as
   `shapeOf` does for one that is no row) in the inspector too, and add the case to `test/positional.test.ts`.
 - **Fix:** Values in parentheses whose record isn't known are no nested group in the inspector and read as written, in their parentheses. New viewer test.
+- **Verification:** Built viewer, read-only and editable: `at=(1, 2, 3)`, `turn=(1, 2)`, `n=(1, 2)`, `o=(1, 2)` at an `object`, and a wrong value nested in a right one (`seg=((0, 0, 0), (10, 20))`, `rotate(45, (1, 2, 3))`) read as written with no `.inline-prop` and no input; right values still show their fields.
 
-### 🟡 Fixed - RF28 "One value takes no parentheses here" fires on broken source with a fix that is wrong
+### ✅ Verified - RF28 "One value takes no parentheses here" fires on broken source with a fix that is wrong
 - **Severity:** Low
 - **Confidence:** High (run)
 - **Evidence:** `crates/nx-syntax/src/positional.rs:127` reports any nameless `contextual_construction` with one
@@ -350,8 +353,9 @@ message that `origin/main` accepts was found.
 - **Recommendation:** skip the diagnostic when the construction or its parent has a syntax error or a missing
   node, and when it has no value; for a value that is no literal suggest the braced form.
 - **Fix:** The message needs parentheses that parsed whole, and shows a named construction in braces, `n={f(1)}`, which is right for a function and a case. A construction in which the parser skipped something lowers to an error, so its values aren't counted. New test over the five sources.
+- **Verification:** None of `(x + 1, {x})`, `(1 2)`, `()`, `(1,)`, `(-x, 1)`, `(1, 2 3)`, `(, 1)` gets "One value" or a second count message beside its error; `(5)`, `(-5)`, `("a")`, `( 5 /* c */ )` still get it with the right fix, and `(f(1))`, `(rot(1))`, `((1, 2))` show braces, which run. Each of 2,400 mutated sources that the language service accepted without an error was read and is valid, so the error expression in `lower.rs` lets nothing through. Cosmetic leftover, not reopened: `at=(1, 2,)` also says "3 are given", since the parser makes up a value there and skips none.
 
-### 🟡 Fixed - RF29 Only the first expression in unbraced parentheses is reported
+### ✅ Verified - RF29 Only the first expression in unbraced parentheses is reported
 - **Severity:** Low
 - **Confidence:** High (run, CLI and language service)
 - **Evidence:** a file with `let a = <Bx at=(1, x + 1) />`, `let b = <Bx n=(x + 1) />` and
@@ -363,8 +367,9 @@ message that `origin/main` accepts was found.
 - **Recommendation:** pass `prose_spans_outside_errors`, or skip only comments and strings found by the scan
   itself; add a test with two such values in one file.
 - **Fix:** The parser reads the rest of the file as text after such a value. Each reported construction is now taken out of a copy, which is parsed again for the text of what follows, up to 20 times in a file. New test with comments, text and strings between.
+- **Verification:** Three, five and nine mistakes in one file are each reported at the right place: across lines, with CRLF, after multi-byte text, in a field's and a parameter's default, in nested elements and for `T.rot(45)`. Nothing is reported in comments, strings, attribute strings or element text, also with another syntax error before them. 20,000 mistakes in a file give 21 reports in 10.5 s on the debug build, against 7.8 s for the same file with one mistake.
 
-### 🟡 Fixed - RF30 Removing the last value deletes a comment that belongs to the value before it
+### ✅ Verified - RF30 Removing the last value deletes a comment that belongs to the value before it
 - **Severity:** Low
 - **Confidence:** High (run)
 - **Evidence:** `remove` of `enabled` in
@@ -376,8 +381,9 @@ message that `origin/main` accepts was found.
   value's line (or from the end of that line) to the end of the removed value. Add the case to
   `source_edit_tests.rs`.
 - **Fix:** A comment after the comma on a line that the removed value isn't on stays, with the line break where something follows the value. Three cases added.
+- **Verification:** 24 layouts of comments around the comma, each with LF and CRLF, through `sourceEdit`: every result has no diagnostic, the source tree is the old one less the removed value, no bare LF appears in a CRLF file, and a comment is dropped only where it stands on the removed value's own lines.
 
-### 🟡 Fixed - RF31 The example type in "Nothing here says what the values … are" may not take the values
+### ✅ Verified - RF31 The example type in "Nothing here says what the values … are" may not take the values
 - **Severity:** Low
 - **Confidence:** High (run)
 - **Evidence:** with `Point` and `type GradientStop = (offset: float64 where in 0.0..=1.0, color: string)` both
@@ -388,6 +394,7 @@ message that `origin/main` accepts was found.
 - **Recommendation:** prefer a record whose fields accept the values' own types (literal kinds are enough), and
   name none when no visible one fits: "add a type annotation or the type's name".
 - **Fix:** The example is the first record whose fields take the literals among the values, constraints included. Where none does, the message shows no example. New test. `let p: …` stays as the example of an annotation at a property too: it shows the form, and a property's own annotation is in another declaration.
+- **Verification:** `(10, 20)` shows `Point`, `(0.5, "red")` `GradientStop`, `(true, false)` a record of booleans; `("a", "b")`, `(-1, "red")` against `0.0..=1.0` and `(2, "red")` show no example. A name among the values counts as fitting, as the fix says.
 
 ### Questions
 - None.
@@ -428,3 +435,35 @@ message that `origin/main` accepts was found.
   `discriminated-unions`, `implicit-union-cases`, `unbraced-literal-forms`, `function-parameters` or
   `source-edits`. The findings are in editor support (RF25), one missing hint (RF26), the Visual view of values
   in error (RF27), and messages or edits around broken or commented source (RF28–RF31).
+
+## New Findings Discovered During 2026-12-28 06:01 Verification
+
+RF25–RF31 are verified, on a build of 34ab96fe: CLI runs, the Node binding for completion and edits, the built
+viewer, and a fuzz run of 2,400 mutated sources through the language service (no crash in diagnostics, source
+tree, edits, or hover and completion at every column of 60 of them).
+
+### 🟡 Fixed - RF32 "'Step' is left out" shows parentheses around one value or none, which is an error
+- **Severity:** Low
+- **Confidence:** High (run)
+- **Evidence:** design decision 5: "Parentheses around one value only group it … A record of one field can be
+  declared, and is written `Id("a")`". With `type Step = (state: State, n: int = 1)` and `step?: Step`,
+  `<Box step=Step(idle) />` reports "The type is known here, so 'Step' is left out: write `step=(idle)`".
+  `step=(idle)` then reports "One value takes no parentheses here; write `step=idle`" and a second error, and
+  `step=idle` isn't a `Step`. With every field omissible, `id=Id()` is told "write `id=()`", a syntax error.
+  What runs is `step={Step(idle)}`. `crates/nx-types/src/infer/positional.rs:331` shows the values whatever
+  their number.
+- **Recommendation:** with fewer than two values written, show the braced form, `step={Step(idle)}`, as the
+  other branch of the same message does. Add both cases to `crates/nx-types/tests/positional_records.rs`.
+- **Fix:** With fewer than two values the message shows the braced form with the name, `step={Step(idle)}`. New test for none, one and two values.
+
+### 🟡 Fixed - RF33 Completion of the first value of a nested record that is itself the first value
+- **Severity:** Low
+- **Confidence:** High (run)
+- **Evidence:** the rest of RF25. With `type Wrap = (step: Step, n: int)` and `w?: Wrap`, the cursor in
+  `<Box w=((⟨⟩)) />` gets the general list (keywords, type names) and not `idle`, `busy`; `w=((⟨⟩), 1)` is right.
+  An editor that closes parentheses leaves this text after `w=((`. `positional_value_completions`
+  (`crates/nx-language-service/src/bare_names.rs:101`) adds a second value to the innermost parentheses only,
+  so the outer ones still hold one value and the checker builds nothing.
+- **Recommendation:** add the second value to every enclosing nameless `contextual_construction` that holds one
+  value, from the innermost out. Add `w=((⟨⟩))` to the test.
+- **Fix:** Every enclosing pair of unbraced parentheses that holds one value gets a second one before the checker is asked. New test for `((⟨⟩))`.

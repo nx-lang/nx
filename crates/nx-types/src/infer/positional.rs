@@ -327,9 +327,14 @@ impl InferenceContext<'_> {
             if expected.as_ref() == Some(&record_ty)
                 || implicit.as_ref().is_some_and(|site| fits(site.field_ty()))
             {
-                format!(
-                    "The type is known here, so '{name}' is left out: write `{property}{values}`"
-                )
+                // Fewer than two values need the name, which needs braces.
+                match args.len() {
+                    0 | 1 => format!("A record's name is written in braces; write `{braced}`"),
+                    _ => format!(
+                        "The type is known here, so '{name}' is left out: write \
+                         `{property}{values}`"
+                    ),
+                }
             } else {
                 format!(
                     "Without braces, `{name}(…)` is a case of the union expected here; write \

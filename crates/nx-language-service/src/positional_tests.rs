@@ -134,6 +134,7 @@ fn completion_of_a_value_is_that_of_its_field() {
         "let b = <Box step=(⟨cursor⟩, start) />",
         "let s: Step = (⟨cursor⟩)",
         "external component <Two steps?: Pair />\ntype Pair = (left: Align, right: Step)\nlet b = <Two steps=(start, (⟨cursor⟩)) />",
+        "external component <Two pair?: Pair />\ntype Pair = (left: Step, right: Align)\nlet b = <Two pair=((⟨cursor⟩)) />",
     ] {
         assert_eq!(labels(marked), ["idle", "busy"], "{marked}");
     }

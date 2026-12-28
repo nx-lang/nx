@@ -358,6 +358,22 @@ fn values_where_nothing_is_expected_ask_for_a_type() {
 }
 
 #[test]
+fn a_records_name_before_fewer_than_two_values_needs_braces() {
+    let one = "type Size = (width: float64, height: float64 = 1)\nexternal component <Card size?: Size />\n";
+    accepted(&format!("{one}let a = <Card size={{Size(5)}} />"));
+    for (value, form) in [
+        ("Size(5)", "write `size={Size(5)}`"),
+        ("Size()", "write `size={Size()}`"),
+        ("Size(5, 6)", "write `size=(5, 6)`"),
+    ] {
+        reported(
+            &format!("{one}let a = <Card size={value} />"),
+            &[("unresolved-contextual-name", value, &[form])],
+        );
+    }
+}
+
+#[test]
 fn the_type_in_the_example_takes_the_values() {
     let code = "construction-without-type";
     reported(

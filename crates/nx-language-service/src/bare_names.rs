@@ -100,8 +100,11 @@ impl WorkspaceSnapshot {
             return None;
         }
         // The first of values that are still to be written.
-        if positions::is_only_unnamed_value(&tree, start + 1) {
-            source.insert_str(start + ASKED.len(), ", 0");
+        for end in positions::only_unnamed_values(&tree, start + 1)
+            .into_iter()
+            .rev()
+        {
+            source.insert_str(end, ", 0");
         }
         let asked = self.with_source(&resolved.document.uri, source);
         let union = asked

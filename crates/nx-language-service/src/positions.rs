@@ -323,16 +323,23 @@ pub(crate) fn in_unbraced_construction(tree: &SyntaxTree, offset: usize) -> bool
     false
 }
 
-/// Whether the value at `offset` is the only one in the innermost unbraced parentheses without a
-/// name, which are a record's only from two values on.
-pub(crate) fn is_only_unnamed_value(tree: &SyntaxTree, offset: usize) -> bool {
+/// The end of each value around `offset` that is the only one in unbraced parentheses without a
+/// name, innermost first. Such parentheses are a record's only from two values on.
+pub(crate) fn only_unnamed_values(tree: &SyntaxTree, offset: usize) -> Vec<usize> {
+    let is_boundary = |kind| is_element(kind) || kind == SyntaxKind::VALUES_BRACED_EXPRESSION;
     let chain = ancestor_chain(tree.root(), offset);
     (chain.iter().rev())
-        .find(|node| node.kind() == SyntaxKind::CONTEXTUAL_CONSTRUCTION)
-        .is_some_and(|node| {
+        .take_while(|node| !is_boundary(node.kind()))
+        .filter(|node| node.kind() == SyntaxKind::CONTEXTUAL_CONSTRUCTION)
+        .filter(|node| node.child_by_field("name").is_none())
+        .filter_map(|node| {
             let mut values = node.children().filter(|child| !child.kind().is_comment());
-            node.child_by_field("name").is_none() && values.nth(1).is_none()
+            match (values.next(), values.next()) {
+                (Some(only), None) => Some(only.end_byte()),
+                _ => None,
+            }
         })
+        .collect()
 }
 
 /// Whether `offset` is in a comment, a string or markup text, rather than in an element or an
