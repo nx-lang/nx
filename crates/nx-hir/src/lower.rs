@@ -2156,7 +2156,7 @@ impl LoweringContext {
                     .children()
                     .filter(|child| {
                         !child.kind().is_comment()
-                            && name_node.map_or(true, |name| name.span() != child.span())
+                            && name_node.is_none_or(|name| name.span() != child.span())
                     })
                     .map(|value| self.lower_expr(value))
                     .collect();
