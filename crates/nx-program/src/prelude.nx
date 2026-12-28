@@ -15,6 +15,6 @@ export type Range = {
 }
 
 /// A fraction written as a percentage: `50%` is 0.5. It may be below 0% or above 100%; a type built
-/// on it can narrow that, as in `type Progress = Percentage where in 0.0..=1.0`. A number written
-/// without `%`, as in `discount=20`, is a warning, since it would be 2000%.
+/// on it can narrow that, as in `type Progress = Percentage where in 0.0..=1.0`. A number other than
+/// 0 is written with `%`, since `discount=20` would be 2000%.
 export type Percentage = float64 units { %=0.01 }

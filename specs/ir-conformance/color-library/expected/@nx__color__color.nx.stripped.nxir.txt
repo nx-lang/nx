@@ -1,4 +1,4 @@
-module @nx/color/color.nx fingerprint 3805975747866978842
+module @nx/color/color.nx fingerprint 7513920818420951632
 requires update-records-v1 property-unions-v1 constraints-v1
 entrypoints functions [] components []
 

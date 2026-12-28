@@ -492,8 +492,8 @@ the program runs; the IR runtimes do.
 ## Units
 A number may be written with a suffix: `50%`, `12px`, `1.5s`, `-90deg`. The suffix has no space
 before it, and is `%` or letters. As with a CSS length, the unit says what the number means; unlike
-one, it is resolved when the program is compiled, so the value is the same as if you had written the
-plain number or union case, and nothing about it exists at run time.
+one, it is resolved when the program is compiled. The value is then a plain number or a union case, and
+nothing about the unit exists at run time.
 
 The type of the site gives a suffix its meaning. Nothing has to be imported.
 
@@ -508,8 +508,31 @@ type Fade = { duration: Duration = 200ms }
 
 let quick = <Fade duration=150ms />
 let slow = <Fade duration=1.5s />     // 1500
-let same = <Fade duration=1500 />     // a plain number is not scaled
+let none = <Fade duration=0 />        // 0 is the same in every unit
 ```
+
+As in CSS, a written number needs its unit, since `duration=250` doesn't say whether that is milliseconds
+or seconds:
+
+```nx invalid
+import { Duration } from "@nx/design"
+
+let delay: Duration = 250     // missing-unit: write 250ms (the same value) or 250s
+```
+
+- Only a written number needs one: `{elapsed * 2}`, `{delay}` and what a host passes in are taken as they are,
+  in the type's own number. So is a number in a calculation or comparison, as in `{delay * 2}` or
+  `{delay > 250}`. A default there does need one, as in `{(delay ?? 250ms) * 2}`.
+- To take plain numbers too, write `optional` before the clause:
+
+```nx
+type LineHeight = float64 where > 0.0 optional units { %=0.01 }
+
+let airy: LineHeight = 1.5
+let same: LineHeight = 150%
+```
+
+Use it where a plain number is as clear as one with a unit. The plain number is the stored one.
 
 A suffix the type does not list is an error that names those it does. The conversion is exact, so
 `0.1s` is exactly `100`, and at an integer type a result that is not whole is an error:
@@ -522,7 +545,7 @@ let odd: FileSize = 0.3KB        // unit-literal-not-whole: 307.2
 let other: FileSize = 10ms       // unknown-unit: FileSize takes B and KB
 ```
 
-An alias of the alias keeps its units unless it declares its own, which replace them. Units are not
+An alias of the alias keeps its units, `optional` or not, unless it declares its own, which replace them. Units are not
 part of the type: a `Duration` and any other `float64` with the same constraint are interchangeable,
 and NX does not check dimensions.
 
@@ -543,7 +566,8 @@ let fill = <Box width=auto />
 ```
 
 A case without the clause takes no suffix, whatever its name, and two cases of a union cannot list
-the same unit. To let a plain `width=120` be a case too, mark one [implicit](#implicit-cases).
+the same unit. A plain `width=120` is an error here. To let it be a case too, mark one
+[implicit](#implicit-cases). A case has no `optional units`, since `implicit` says that already.
 
 ### Percentages
 The built-in type `Percentage` holds a fraction and is written with `%`:
@@ -561,18 +585,18 @@ let price(o: Order) = { o.total * (1 - o.discount) }     // 64
 let used(done: int, all: int): Progress = { 1.0 * done / all }
 ```
 
-It is a `float64`, so `price` calculates with 0.2. A number written without `%` is a warning,
-`percentage-without-unit`: `discount=20` would be 2000%. Only 0 needs no `%`. A calculated value gets no
-warning, so it has to be a fraction already. `1.0 * done / all` is one, while `done / all` alone divides whole
-numbers, which drops the rest: it would be 0 until everything is done.
+It is a `float64`, so `price` calculates with 0.2. As with any type with units, a written number needs its `%`:
+`discount=20` is an error. A calculated value isn't checked, so it has to be a fraction already.
+`1.0 * done / all` is one, while `done / all` alone divides whole numbers, which drops the rest: it would be 0
+until everything is done.
 
 `%` is a unit like any other: a type takes it only if it lists it. That way `x=50%` can't pass as 0.5 where a
 coordinate is meant. Declare a type of your own where a plain `0.5` is just as usual, as for an opacity, or
 where 1% isn't 0.01:
 
 ```nx
-type Opacity = float64 where in 0.0..=1.0 units { %=0.01 }
-type Channel = float64 units { %=2.55 }     // 0 to 255
+type Opacity = float64 where in 0.0..=1.0 optional units { %=0.01 }
+type Channel = float64 optional units { %=2.55 }     // 0 to 255
 
 type Paint = {
   opacity: Opacity = 1
@@ -844,6 +868,8 @@ another never changes what a plain value means.
 - In a list, each item is read on its own: `columns={80 1fr size}`.
 - Only one step is taken. If `Insets` has `| implicit all { value: Length }`, then `padding=20px` works,
   because the suffix makes a `Length`, but `padding=20` is an error.
+- Where the case's field has a type with [units](#units), a plain number needs one: at
+  `| implicit after { delay: Duration }`, write `250ms`.
 - It works where a value is given to the union, not beside an operator: compare with a suffix, as in
   `width == 120px`.
 

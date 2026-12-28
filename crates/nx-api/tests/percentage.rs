@@ -1,4 +1,4 @@
-//! The prelude's `Percentage`: what it takes, and the warning for a number written without `%`.
+//! The prelude's `Percentage`: what it takes, and the error for a number written without `%`.
 //!
 //! One case per scenario of "The prelude declares `Percentage`" in the `language-prelude`
 //! capability. These live in `nx-api` because only a real build has a prelude.
@@ -11,7 +11,7 @@ use nx_api::{
 use nx_value::NxValue;
 use support::{eval_source, EvalResult};
 
-const WARNING: &str = "percentage-without-unit";
+const MISSING: &str = "missing-unit";
 
 fn diagnostics_of(modules: &[(&str, &str)]) -> Vec<NxDiagnostic> {
     let modules = modules
@@ -28,20 +28,20 @@ fn diagnostics(source: &str) -> Vec<NxDiagnostic> {
     diagnostics_of(&[("main.nx", source)])
 }
 
-/// The text each warning for a missing `%` points at, in source order. `source` has nothing else
+/// The text each error for a missing `%` points at, in source order. `source` has nothing else
 /// reported.
 #[track_caller]
-fn warned(source: &str) -> Vec<String> {
+fn unitless(source: &str) -> Vec<String> {
     let found = diagnostics(source);
     let mut spans: Vec<(usize, usize)> = found
         .iter()
         .map(|diagnostic| {
             assert_eq!(
                 diagnostic.code.as_deref(),
-                Some(WARNING),
+                Some(MISSING),
                 "`{source}`: {found:#?}"
             );
-            assert_eq!(diagnostic.severity, NxSeverity::Warning);
+            assert_eq!(diagnostic.severity, NxSeverity::Error);
             let span = &diagnostic.labels[0].span;
             (span.start_byte as usize, span.end_byte as usize)
         })
@@ -80,42 +80,39 @@ fn a_percentage_is_a_fraction() {
     ] {
         let source = format!("let root(): Percentage = {{ {written} }}");
         assert_eq!(evaluates(&source), NxValue::Float(value), "{written}");
-        assert!(warned(&source).is_empty(), "{written}");
+        assert!(unitless(&source).is_empty(), "{written}");
     }
     let sum = "let more(p: Percentage): Percentage = { p + 10% }\nlet root() = { more(50%) }";
     assert_eq!(evaluates(sum), NxValue::Float(0.6));
 }
 
 #[test]
-fn a_number_without_a_percent_sign_is_a_warning() {
-    let written = |number: &str| message(&format!("let p: Percentage = {number}"), WARNING);
-    assert_eq!(written("0.2"), "`0.2` is 20% here; write `20%`");
+fn a_number_without_a_percent_sign_is_an_error() {
+    let written = |number: &str| message(&format!("let p: Percentage = {number}"), MISSING);
+    assert_eq!(
+        written("0.2"),
+        "`0.2` needs a unit here; write `20%` (the same value)"
+    );
     assert_eq!(
         written("20"),
-        "`20` is 2000% here; write `2000%`, or `20%` if that is what you mean"
+        "`20` needs a unit here; write `2000%` (the same value) or `20%`"
     );
     assert_eq!(
         written("1.0"),
-        "`1` is 100% here; write `100%`, or `1%` if that is what you mean"
+        "`1` needs a unit here; write `100%` (the same value) or `1%`"
     );
-    assert_eq!(written("-0.07"), "`-0.07` is -7% here; write `-7%`");
+    assert_eq!(
+        written("-0.07"),
+        "`-0.07` needs a unit here; write `-7%` (the same value)"
+    );
     for zero in ["0", "0.0", "-0"] {
         let source = format!("let p: Percentage = {zero}");
-        assert!(warned(&source).is_empty(), "{zero}");
+        assert!(unitless(&source).is_empty(), "{zero}");
     }
 }
 
-/// The number still has the value written.
 #[test]
-fn the_warning_changes_no_value() {
-    assert_eq!(
-        evaluates("let root(): Percentage = { 0.2 }"),
-        NxValue::Float(0.2)
-    );
-}
-
-#[test]
-fn the_warning_covers_every_place_and_form() {
+fn the_error_covers_every_place_and_form() {
     for (source, numbers) in [
         (
             "type Sale = { off: Percentage = 0.1 }\nlet s = <Sale off=20 />",
@@ -152,15 +149,15 @@ fn the_warning_covers_every_place_and_form() {
             &["20", "0.5"],
         ),
     ] {
-        assert_eq!(warned(source), numbers, "`{source}`");
+        assert_eq!(unitless(source), numbers, "`{source}`");
     }
 }
 
 #[test]
-fn a_type_built_on_it_warns_too() {
+fn a_type_built_on_it_needs_it_too() {
     for alias in ["Percentage", "Percentage where in 0.0..=1.0"] {
         let source = format!("type Progress = {alias}\nlet p: Progress = 0.5");
-        assert_eq!(warned(&source), ["0.5"], "{alias}");
+        assert_eq!(unitless(&source), ["0.5"], "{alias}");
     }
     assert!(
         diagnostics("type Progress = Percentage where in 0.0..=1.0\nlet p: Progress = 150%")
@@ -169,16 +166,16 @@ fn a_type_built_on_it_warns_too() {
     );
 }
 
-/// `Percentage` in another file's declarations warns where the number is written.
+/// `Percentage` in another file's declarations needs `%` where the number is written.
 #[test]
-fn a_type_built_on_it_in_another_file_warns_too() {
+fn a_type_built_on_it_in_another_file_needs_it_too() {
     let library = "export type TaxRate = Percentage\nexport type Bill = { tax: TaxRate }";
     let main = "import \"./bill.nx\"\nlet b = <Bill tax=8 />\nlet t: TaxRate = 0.08";
     let found = diagnostics_of(&[("bill.nx", library), ("main.nx", main)]);
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(found
         .iter()
-        .all(|found| found.code.as_deref() == Some(WARNING)));
+        .all(|found| found.code.as_deref() == Some(MISSING)));
 }
 
 /// The messages for `source`, each with its code, in source order.
@@ -197,7 +194,7 @@ fn a_construction_by_position_takes_percentages_as_its_fields_do() {
                  type Point = (x: float64, y: float64)\n";
     for value in ["{(0, 80%)}", "{Place(0, 80%)}", "(0, 80%)"] {
         assert!(
-            warned(&format!("{types}let p: Place = {value}")).is_empty(),
+            unitless(&format!("{types}let p: Place = {value}")).is_empty(),
             "{value}"
         );
         let at_numbers = value.replace("Place", "Point");
@@ -245,7 +242,7 @@ fn an_undefined_function_silences_the_percentages_beside_it() {
     }
 }
 
-/// What the warning says to write is accepted there. Where nothing would be, the constraint's own
+/// What the error says to write is accepted there. Where nothing would be, the constraint's own
 /// error is enough.
 #[test]
 fn the_advice_fits_the_type_s_constraint() {
@@ -254,22 +251,19 @@ fn the_advice_fits_the_type_s_constraint() {
             "type Progress = Percentage where in 0.0..=1.0\nlet p: Progress = {number}"
         ))
     };
-    for (number, warning) in [
-        (
-            "20",
-            "`20` is 2000% here; write `20%` if that is what you mean",
-        ),
+    for (number, expected) in [
+        ("20", "`20` needs a unit here; write `20%`"),
         (
             "1",
-            "`1` is 100% here; write `100%`, or `1%` if that is what you mean",
+            "`1` needs a unit here; write `100%` (the same value) or `1%`",
         ),
     ] {
-        let warnings: Vec<_> = at(number)
+        let found: Vec<_> = at(number)
             .into_iter()
-            .filter(|(code, _)| code == WARNING)
+            .filter(|(code, _)| code == MISSING)
             .map(|(_, message)| message)
             .collect();
-        assert_eq!(warnings, [warning], "{number}");
+        assert_eq!(found, [expected], "{number}");
     }
     for number in ["-0.5", "200"] {
         let codes: Vec<_> = at(number).into_iter().map(|(code, _)| code).collect();
@@ -282,8 +276,8 @@ fn the_advice_fits_the_type_s_constraint() {
     );
     assert!(
         both.contains(&(
-            WARNING.to_string(),
-            "`20` is 2000% here; write `20%` if that is what you mean".to_string()
+            MISSING.to_string(),
+            "`20` needs a unit here; write `20%`".to_string()
         )),
         "{both:#?}"
     );
@@ -295,37 +289,37 @@ fn the_advice_keeps_the_union_s_case() {
     let union = "type Len =\n  | implicit part { value: Percentage }\n  \
                  | percent { value: float64 } units { % }\n";
     assert_eq!(
-        message(&format!("{union}let a: Len = 0.2"), WARNING),
-        "`0.2` is 20% here; write `<Len.part value=20% />`"
+        message(&format!("{union}let a: Len = 0.2"), MISSING),
+        "`0.2` needs a unit here; write `<Len.part value=20% />` (the same value)"
     );
     assert_eq!(
-        message(&format!("{union}let a: Len = -0.2"), WARNING),
-        "`-0.2` is -20% here; write `<Len.part value=-20% />`"
+        message(&format!("{union}let a: Len = -0.2"), MISSING),
+        "`-0.2` needs a unit here; write `<Len.part value=-20% />` (the same value)"
     );
     // An element can't be negated.
     let negated = format!("{union}let f(b?: Percentage): Len = {{ -(b ?? 0.2) }}");
-    assert!(warned(&negated).is_empty());
+    assert!(unitless(&negated).is_empty());
     let followed = format!("{union}let a: Len = <Len.part value=20% />");
-    assert!(warned(&followed).is_empty());
+    assert!(unitless(&followed).is_empty());
     assert_eq!(
-        message(&format!("{union}let a: Len = {{0.2}}"), WARNING),
-        "`0.2` is 20% here; write `<Len.part value=20% />`"
+        message(&format!("{union}let a: Len = {{0.2}}"), MISSING),
+        "`0.2` needs a unit here; write `<Len.part value=20% />` (the same value)"
     );
 }
 
-/// The fallback of `??` stands in for the value, so it warns in a calculation too.
+/// The fallback of `??` stands in for the value, so it needs `%` in a calculation too.
 #[test]
-fn a_fallback_for_a_percentage_warns_in_a_calculation() {
+fn a_fallback_for_a_percentage_needs_it_in_a_calculation() {
     for source in [
         "let cut(price: float64, by?: Percentage) = { price * (1 - (by ?? 20)) }",
         "let big(by?: Percentage) = { (by ?? 20) > 10% }",
         "type Rate = Percentage where in 0.0..=1.0\nlet f(by?: Rate) = { 1 - (by ?? 20) }",
-        "let f(p: float64, b: boolean, by?: Percentage) = { p * (if b { by ?? 20 } else { 1 }) }",
+        "let f(p: float64, b: boolean, by?: Percentage) = { p * (if b { by ?? 20 } else { 100% }) }",
     ] {
-        assert_eq!(warned(source), ["20"], "`{source}`");
+        assert_eq!(unitless(source), ["20"], "`{source}`");
         // What it says to write is accepted there.
         assert!(
-            warned(&source.replace("20", "20%")).is_empty(),
+            unitless(&source.replace("20", "20%")).is_empty(),
             "`{source}`"
         );
     }
@@ -334,9 +328,9 @@ fn a_fallback_for_a_percentage_warns_in_a_calculation() {
         "let f(s: string, by?: Percentage) = { s + ((by ?? 20) + 1) }",
         "let f(s: string, by?: Percentage) = { 1 + (by ?? 20) + s }",
     ] {
-        assert_eq!(warned(source), ["20"], "`{source}`");
+        assert_eq!(unitless(source), ["20"], "`{source}`");
         assert!(
-            warned(&source.replace("20", "20%")).is_empty(),
+            unitless(&source.replace("20", "20%")).is_empty(),
             "`{source}`"
         );
     }
@@ -354,7 +348,7 @@ fn a_fallback_for_a_percentage_warns_in_a_calculation() {
         for number in ["20", "0.2"] {
             let value = value.replace("20", number);
             let source = format!("{types}let f(by?: Percentage){result} = {{ {value} }}");
-            assert!(warned(&source).is_empty(), "`{source}`");
+            assert!(unitless(&source).is_empty(), "`{source}`");
         }
     }
     // Where the fallback is a value of another type, `20%` would be an error or another number.
@@ -362,19 +356,17 @@ fn a_fallback_for_a_percentage_warns_in_a_calculation() {
         "let f(by?: Percentage): float64 = { by ?? 20 }",
         "let f(by?: Percentage) = { by ?? 20 }",
         "let f(by?: Percentage) = { \"off: \" + (by ?? 20) }",
-        "type Px = float64 units { px }\nlet f(by?: Percentage): Px = { by ?? 20 }",
-        "type Channel = float64 units { %=2.55 }\nlet f(by?: Percentage): Channel = { by ?? 20 }",
         "type Channel = float64 units { %=2.55 }\n\
          let f(c: Channel, by?: Percentage) = { c + (by ?? 20) }",
     ] {
-        assert!(warned(source).is_empty(), "`{source}`");
+        assert!(unitless(source).is_empty(), "`{source}`");
     }
     for source in [
         "let cut(price: float64, by?: Percentage) = { price * (1 - (by ?? 20%)) }",
         "let cut(price: float64, by?: Percentage) = { price * (1 - (by ?? 0)) }",
         "let cut(price: float64, by?: float64) = { price * (1 - (by ?? 20)) }",
     ] {
-        assert!(warned(source).is_empty(), "`{source}`");
+        assert!(unitless(source).is_empty(), "`{source}`");
     }
 }
 
@@ -382,9 +374,9 @@ fn a_fallback_for_a_percentage_warns_in_a_calculation() {
 #[test]
 fn a_large_whole_number_is_quoted_as_written() {
     assert_eq!(
-        message("let p: Percentage = 9007199254740991", WARNING),
-        "`9007199254740991` is 900719925474099100% here; write `900719925474099100%`, or \
-         `9007199254740991%` if that is what you mean"
+        message("let p: Percentage = 9007199254740991", MISSING),
+        "`9007199254740991` needs a unit here; write `900719925474099100%` (the same value) or \
+         `9007199254740991%`"
     );
     for number in ["9007199254740993", "9223372036854775807"] {
         message(
@@ -395,18 +387,18 @@ fn a_large_whole_number_is_quoted_as_written() {
 }
 
 #[test]
-fn numbers_that_are_not_the_value_do_not_warn() {
+fn numbers_that_are_not_the_value_need_no_unit() {
     for source in [
         "let used(n: float64): Percentage = { n / 40 }",
         "let left(p: Percentage): Percentage = { 1 - p }",
         "let done(p: Percentage) = { p >= 1 }",
         "let half: float64 = 0.5\nlet p: Percentage = {half}",
         // Units of its own make another type of it.
-        "type Points = Percentage units { bp=0.0001 }\nlet p: Points = 0.5",
-        "type Rate = float64 units { %=0.01 }\nlet r: Rate = 0.5",
+        "type Points = Percentage optional units { bp=0.0001 }\nlet p: Points = 0.5",
+        "type Rate = float64 optional units { %=0.01 }\nlet r: Rate = 0.5",
         "type Percentage = float64\nlet p: Percentage = 20",
     ] {
-        assert!(warned(source).is_empty(), "`{source}`");
+        assert!(unitless(source).is_empty(), "`{source}`");
     }
 }
 

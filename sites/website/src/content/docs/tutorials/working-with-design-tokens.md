@@ -91,8 +91,8 @@ export let brand: env.Update = <env.Update
       />
     }
   }
-  radius=<RadiusScale.Update md=8 lg=12 />
-  button=<ButtonTokens.Update radius=9999 />
+  radius=<RadiusScale.Update md=8px lg=12px />
+  button=<ButtonTokens.Update radius=9999px />
 />
 ```
 
@@ -152,7 +152,7 @@ menu has **Replace with value**, to write its value instead.
 
 What a property offers comes from its type, so:
 
-- Declare your own tokens' types, `let gap: Spacing = 12`, to have them offered; an untyped
+- Declare your own tokens' types, `let gap: Spacing = 12px`, to have them offered; an untyped
   `let gap = 12` is a number, and a `Spacing` property does not suggest it.
 - A type of your own, as `type ButtonGap = Spacing`, is offered only what is declared with it.
 - A union offers what its [implicit case](/reference/syntax/types#implicit-cases) takes too: a

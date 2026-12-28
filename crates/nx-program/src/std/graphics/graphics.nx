@@ -26,7 +26,7 @@ export type Rect = geometry.Rect
 export type Color = colors.Color
 
 /// A position along a gradient, as a fraction: 50% is 0.5.
-type StopOffset = float64 where in 0.0..=1.0 units { %=0.01 }
+type StopOffset = float64 where in 0.0..=1.0 optional units { %=0.01 }
 
 /// A color and alpha at a normalized position along a gradient.
 /// Stops must be ordered by offset; equal offsets produce sharp transitions in sequence order.
@@ -113,7 +113,7 @@ type DashLength = float64 where finite && >= 0.0
 /// Stroke widths and dash lengths scale with transforms; non-scaling strokes are not supported.
 export type Stroke = {
   paint: Paint                                    /// Outline paint; none disables the stroke.
-  width: design.BorderWidth = 1                   /// Outline width in local units; must be nonnegative.
+  width: design.BorderWidth = 1px                 /// Outline width in local units; must be nonnegative.
   lineCap: LineCap = butt                         /// Shape of the stroke at open endpoints and dash endpoints.
   lineJoin: LineJoin = miter                      /// Shape of the stroke where path segments meet.
   miterLimit: float64 where finite && >= 1.0 = 4  /// Maximum miter-length/stroke-width ratio; must be at least 1.
@@ -256,7 +256,7 @@ export external component <Text extends GraphicsElement
   x: float64 where finite = 0                      /// Horizontal anchor position, interpreted using textAnchor.
   y: float64 where finite = 0                      /// Vertical position of the alphabetic baseline.
   fontFamily: design.FontFamily                    /// Name of a font family explicitly supplied by the host.
-  fontSize: design.FontSize = 16                   /// Font size in local units; must be positive.
+  fontSize: design.FontSize = 16px                 /// Font size in local units; must be positive.
   fontWeight: float64 where in 1.0..=1000.0 = 400  /// Requested font weight; must be an integer in 1..1000.
   fontStyle: FontStyle = normal                    /// Requested upright or italic font face.
   textAnchor: TextAnchor = start                   /// Aligns the run's start, midpoint, or end with x using its advance

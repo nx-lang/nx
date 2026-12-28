@@ -228,8 +228,10 @@
 ;; `implicit` is a keyword only before a union case's name.
 (implicit_modifier) @keyword
 
-;; Units: `units` is a keyword only where it starts an alias's or a union case's clause.
+;; Units: `units`, and `optional` before it, are keywords only where they start an alias's or a union
+;; case's clause.
 (units_clause "units" @keyword)
+(optional_modifier) @keyword
 (unit_definition
   name: [(identifier) "%"] @attribute)
 

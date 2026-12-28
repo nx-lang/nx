@@ -547,8 +547,8 @@ pub struct InferenceContext<'a> {
     rejected_unit_literals: FxHashSet<ExprId>,
     /// The percentages read as hundredths: those that scale a number, and those a type says so of.
     fraction_percentages: FxHashSet<ExprId>,
-    /// The numbers written without `%` where a percentage is expected.
-    unsuffixed_percentages: FxHashMap<ExprId, units::UnsuffixedPercentage>,
+    /// The numbers written without a unit where the type expected needs one.
+    unsuffixed_numbers: FxHashMap<ExprId, units::UnsuffixedNumber>,
     /// The values written at the number of a union case that lists `%`, with what one is there.
     percent_case_values: FxHashMap<ExprId, Decimal>,
     /// What one `%` is, while the units being resolved are of one of [`Self::percent_case_values`].
@@ -686,7 +686,7 @@ impl<'a> InferenceContext<'a> {
             unit_literals: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
             fraction_percentages: FxHashSet::default(),
-            unsuffixed_percentages: FxHashMap::default(),
+            unsuffixed_numbers: FxHashMap::default(),
             percent_case_values: FxHashMap::default(),
             case_percent: None,
             constructions: FxHashMap::default(),
@@ -6051,11 +6051,7 @@ impl<'a> InferenceContext<'a> {
                 let ty =
                     self.type_from_type_ref_in_quietly(Some(origin.module_identity()), &target);
                 self.foreign_alias_stack.remove(&origin);
-                Some(Self::with_declared_units(
-                    ty,
-                    alias.units.as_ref(),
-                    origin.module_identity(),
-                ))
+                Some(Self::with_declared_units(ty, alias.units.as_ref()))
             }
             _ => None,
         }
@@ -6180,18 +6176,9 @@ impl<'a> InferenceContext<'a> {
             ast::TypeRef::AnyFunction { return_type } => Type::any_function(
                 self.type_from_type_ref_walk(declaring_module, return_type, seen, scoped),
             ),
-            ast::TypeRef::Constrained {
-                base,
-                pattern,
-                units,
-            } => {
+            ast::TypeRef::Constrained { base, pattern } => {
                 let base_ty = self.type_from_type_ref_walk(declaring_module, base, seen, scoped);
-                let ty = self.constrained_type(base, base_ty, pattern);
-                if units.is_empty() {
-                    ty
-                } else {
-                    ty.with_units(Units::from_defs(units))
-                }
+                self.constrained_type(base, base_ty, pattern)
             }
         }
     }
@@ -8711,7 +8698,7 @@ impl<'a> InferenceContext<'a> {
     /// in.</para>
     pub fn finish(mut self) -> (TypeEnvironment, Vec<Diagnostic>) {
         self.report_bare_names();
-        self.report_missing_percents();
+        self.report_missing_units();
         self.apply_call_hints();
         let mut diagnostics = without_repeats(self.diagnostics);
         diagnostics.sort_by_key(|diagnostic| {
@@ -8969,11 +8956,7 @@ impl<'a> InferenceContext<'a> {
                 // use of the alias reads. Resolving the target here and again at the first use
                 // would report whatever is wrong with it twice, once at each span.
                 let ty = self.resolve_local_alias_target(&alias.name, alias.span, &alias.ty);
-                let ty = Self::with_declared_units(
-                    ty,
-                    alias.units.as_ref(),
-                    self.module.module_identity(),
-                );
+                let ty = Self::with_declared_units(ty, alias.units.as_ref());
                 self.resolved_type_aliases.insert(alias.name.clone(), ty);
             }
         }
@@ -9597,7 +9580,7 @@ impl<'a> InferenceContext<'a> {
             if inserted {
                 self.foreign_alias_stack.remove(&origin);
             }
-            let ty = Self::with_declared_units(ty, units.as_ref(), &declaring_module);
+            let ty = Self::with_declared_units(ty, units.as_ref());
             let ty = if foreign {
                 match ty {
                     Type::Named(mut named) => {

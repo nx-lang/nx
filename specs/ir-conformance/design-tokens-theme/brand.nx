@@ -23,6 +23,6 @@ export let theme: env.Update = <env.Update
       dark => <TextColors.Update muted={standardPalette.gray300} />
     }
   }
-  radius=<RadiusScale.Update md=8 lg=12 />
-  button=<ButtonTokens.Update radius=9999 />
+  radius=<RadiusScale.Update md=8px lg=12px />
+  button=<ButtonTokens.Update radius=9999px />
 />

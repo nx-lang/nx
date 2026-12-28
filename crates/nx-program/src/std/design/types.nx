@@ -1,8 +1,9 @@
 // @nx/design, unstable: declarations may change incompatibly in any NX release.
 //
 // Token value types: the DTCG 2025.10 type list as NX type aliases. Each alias is transparent to
-// type checking, so `padding=12` stays valid; the names let tools tell spacing from radius. A type
-// that measures something lists its units: `padding=12px`, `duration=1.5s`, `opacity=50%`.
+// type checking, so a calculated number is a `Spacing` too; the names let tools tell spacing from
+// radius. A number written at a type that measures something has a unit: `padding=12px`,
+// `duration=1.5s`. An opacity and a line height take either form, `0.5` or `50%`.
 
 import "@nx/color" as colors
 
@@ -22,7 +23,7 @@ export type BorderWidth = float64 where finite && >= 0.0 units { px }
 export type FontSize = float64 where finite && > 0.0 units { px }
 
 /// A line height, as a multiple of the font size.
-export type LineHeight = float64 where finite && > 0.0 units { %=0.01 }
+export type LineHeight = float64 where finite && > 0.0 optional units { %=0.01 }
 
 /// A font weight: 400 is regular and 700 is bold.
 export type FontWeight = int where in 1..=1000
@@ -31,7 +32,7 @@ export type FontWeight = int where in 1..=1000
 export type FontFamily = string
 
 /// 0 is transparent and 1 is opaque.
-export type Opacity = float64 where in 0.0..=1.0 units { %=0.01 }
+export type Opacity = float64 where in 0.0..=1.0 optional units { %=0.01 }
 
 /// A length of time, in milliseconds.
 export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }

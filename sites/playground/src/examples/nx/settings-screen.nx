@@ -16,9 +16,9 @@ type TextStyle = title | heading | body | caption
 abstract external component <View />
 
 external component <Page extends View title:uitext subtitle?:uitext content children:View+ />
-external component <Section extends View title:uitext description?:uitext padding:Spacing = 16 fill?:Color content children:View+ />
-external component <Stack extends View gap:Spacing = 12 content children:View+ />
-external component <Row extends View gap:Spacing = 8 content children:View+ />
+external component <Section extends View title:uitext description?:uitext padding:Spacing = 16px fill?:Color content children:View+ />
+external component <Stack extends View gap:Spacing = 12px content children:View+ />
+external component <Row extends View gap:Spacing = 8px content children:View+ />
 external component <Text extends View style:TextStyle = body tone:Tone = neutral content text:uitext />
 external component <Badge extends View label:uitext tone:Tone = neutral />
 external component <Avatar extends View name:string imageUrl?:string />

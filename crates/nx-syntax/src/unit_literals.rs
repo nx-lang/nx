@@ -275,6 +275,23 @@ fn validate_units_clause(clause: &SyntaxNode, file_name: &str, diagnostics: &mut
                 .build(),
         );
     };
+    let case = clause
+        .parent()
+        .filter(|parent| parent.kind() == SyntaxKind::UNION_CASE);
+    if let (Some(optional), Some(case)) = (clause.child_by_field("optional"), case) {
+        let name = case.child_by_field("name").map_or("", |name| name.text());
+        let advice = if case.child_by_field("implicit").is_some() {
+            format!(
+                "`implicit` already lets a plain number be the case `{name}`; leave `optional` out"
+            )
+        } else {
+            format!(
+                "`optional` belongs on a numeric type's units; to let a plain number be this case, \
+                 write `implicit {name}`"
+            )
+        };
+        report(optional.span(), advice, "not on a union case");
+    }
     if units.is_empty() && !clause.has_error() {
         report(
             clause.span(),

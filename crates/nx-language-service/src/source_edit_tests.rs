@@ -1851,12 +1851,12 @@ let blue: Color = #2563eb
 let total = 4
 let limit = 8
 component <Box padding: Spacing = 0 fill: Color = #ffffff background: Color = #ffffff tint: Color = #ffffff paint: Paint? count: int = 0 /> = { <div /> }
-let a() = <Box padding=8 />
+let a() = <Box padding=8px />
 let b() = <Box fill={env.color.accent} />
 let d() = <Box padding={env.space.md} />
 let e() = <Box paint=<Paint.color color=#2563eb /> />
-let gaps: Spacing+ = { 4 8 }
-let gap: Spacing = 4
+let gaps: Spacing+ = { 4px 8px }
+let gap: Spacing = 4px
 let accent: Color = #2563eb
 let tight: Spacing = {env.space.sm}
 let f() = <Box background=#ffffff />
@@ -1936,7 +1936,7 @@ fn a_name_replaces_an_element() {
 fn a_name_in_a_sequence_and_at_a_let() {
     assert_eq!(
         token_line("gaps.value[1]", name("env.space.md"), "let gaps"),
-        "let gaps: Spacing+ = { 4 env.space.md }"
+        "let gaps: Spacing+ = { 4px env.space.md }"
     );
     assert_eq!(
         token_line("gap.value", name("env.space.sm"), "let gap:"),
@@ -2023,7 +2023,7 @@ fn a_name_is_added_as_a_property_in_braces() {
         },
     );
     assert!(
-        after.contains("let a() = <Box padding=8 fill={env.color.accent} />"),
+        after.contains("let a() = <Box padding=8px fill={env.color.accent} />"),
         "{after}"
     );
 }

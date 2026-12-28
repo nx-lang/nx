@@ -341,6 +341,9 @@ pub struct SourceDeclaration {
     /// The units an alias's or a value's numeric type declares, through aliases too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<SourceUnit>,
+    /// Present and `true` only where those units are optional, so that a plain number may be written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units_optional: Option<bool>,
     /// For a parameterless `let` this document declares, the key of the suggestions that fit its
     /// value; present only when the request asked for suggestions.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -560,6 +563,9 @@ pub struct SourceProperty {
     /// The units the property's numeric type declares, or its item type's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub units: Vec<SourceUnit>,
+    /// Present and `true` only where those units are optional, so that a plain number may be written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units_optional: Option<bool>,
     /// The key of the suggestions that fit the property; present only when the request asked for
     /// suggestions and the type has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2533,6 +2539,7 @@ impl<'a> TreeBuilder<'a> {
             visualizer: None,
             bounds: None,
             units: Vec::new(),
+            units_optional: None,
             suggestion_key: None,
         });
 
@@ -2604,19 +2611,19 @@ impl<'a> TreeBuilder<'a> {
             Item::TypeAlias(alias) => {
                 entry.ty = Some(type_ref_display(&alias.ty));
                 entry.bounds = type_bounds(&workspace, module, &alias.ty, 0);
-                entry.units = match &alias.units {
-                    Some(units) => source_units(Some(units)),
-                    None => type_units(&workspace, module, &alias.ty),
-                };
+                let units = alias.units.as_ref();
+                let units = units.or_else(|| type_units(&workspace, module, &alias.ty));
+                entry.units = source_units(units);
+                entry.units_optional = units_optional(units);
             }
             Item::Value(value) => {
                 entry.bounds = value
                     .ty
                     .as_ref()
                     .and_then(|ty| type_bounds(&workspace, module, ty, 0));
-                entry.units = (value.ty.as_ref())
-                    .map(|ty| type_units(&workspace, module, ty))
-                    .unwrap_or_default();
+                let units = (value.ty.as_ref()).and_then(|ty| type_units(&workspace, module, ty));
+                entry.units = source_units(units);
+                entry.units_optional = units_optional(units);
                 entry.ty = match &value.ty {
                     Some(ty) => Some(type_ref_display(ty)),
                     None => workspace
@@ -3516,6 +3523,7 @@ fn property(
     if parts.content {
         flags.push(SourceFlag::Content);
     }
+    let units = type_units(workspace, module, parts.ty);
     SourceProperty {
         name: parts.name.to_string(),
         ty: type_ref_display(parts.ty),
@@ -3526,7 +3534,8 @@ fn property(
         position: None,
         flags,
         bounds: type_bounds(workspace, module, parts.ty, 0),
-        units: type_units(workspace, module, parts.ty),
+        units: source_units(units),
+        units_optional: units_optional(units),
         suggestion_key: None,
     }
 }
@@ -3591,13 +3600,17 @@ fn source_units(clause: Option<&nx_hir::UnitsClause>) -> Vec<SourceUnit> {
         .collect()
 }
 
+fn units_optional(clause: Option<&nx_hir::UnitsClause>) -> Option<bool> {
+    clause.filter(|clause| clause.optional).map(|_| true)
+}
+
 /// The units the numeric type `ty`, or a sequence or optional of one, declares, read in `module`
 /// through aliases: the nearest alias that declares some gives them.
-fn type_units(
-    workspace: &WorkspaceDeclarations,
-    module: &str,
-    ty: &nx_hir::ast::TypeRef,
-) -> Vec<SourceUnit> {
+fn type_units<'w>(
+    workspace: &'w WorkspaceDeclarations,
+    module: &'w str,
+    ty: &'w nx_hir::ast::TypeRef,
+) -> Option<&'w nx_hir::UnitsClause> {
     use nx_hir::ast::TypeRef;
     let (mut module, mut current) = (module, ty);
     for _ in 0..16 {
@@ -3607,20 +3620,19 @@ fn type_units(
         let TypeRef::Name(name) = current else {
             break;
         };
-        let alias = workspace
+        let origin = workspace
             .type_namespaces
             .get(module)
-            .and_then(|namespace| namespace.get(name.as_str()))
-            .and_then(|origin| Some((origin, item_at(workspace, origin)?)));
-        let Some((origin, Item::TypeAlias(alias))) = alias else {
+            .and_then(|namespace| namespace.get(name.as_str()))?;
+        let Item::TypeAlias(alias) = item_at(workspace, origin)? else {
             break;
         };
         if alias.units.is_some() {
-            return source_units(alias.units.as_ref());
+            return alias.units.as_ref();
         }
         (module, current) = (&origin.0, &alias.ty);
     }
-    Vec::new()
+    None
 }
 
 /// The base and the interval of a constrained `ty`, the item type's for a sequence or an

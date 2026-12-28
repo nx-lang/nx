@@ -1451,7 +1451,11 @@ fn numbers_with_units() {
         ("width", &[]),
     ] {
         let property = fade.properties.iter().find(|field| field.name == name);
-        assert_eq!(property.expect(name).units, units, "{name}");
+        let property = property.expect(name);
+        assert_eq!(property.units, units, "{name}");
+        // The library's `Opacity` takes a plain number too.
+        let optional = (name == "opacity").then_some(true);
+        assert_eq!(property.units_optional, optional, "{name}");
     }
     assert_eq!(entry(&tree, "Brief").units, time);
     assert_eq!(entry(&tree, "broken").units, time);

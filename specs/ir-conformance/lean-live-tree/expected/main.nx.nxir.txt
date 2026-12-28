@@ -1,5 +1,5 @@
 module main.nx fingerprint 14372589677339885939
-links @nx/prelude.nx version "1" fingerprint 11308444205721768122
+links @nx/prelude.nx version "1" fingerprint 5907298061854100762
 requires conditional-properties-v1 update-records-v1 action-handlers-v1 function-values-v1 ranges-v1 keys-v1 environment-v1 environment-v3 template-marks-v1
 entrypoints functions [label make at swapped without tree statefulTree spelled ifTree viaStateful loop cycle front CellItem MaybeItem boxes] components [Command Panel Label RowView Rows Counter Card Cards Gains Loses Changing Tree StatefulTree DateLabel Stamped Provided Badge Spread Shown Spelled Tag Forward RowLabel Wrap Forwarded Greeter Facts KeptAround Cell1 Cell2 Chained Frame Framing Stepper StepFrame Stepping Maybe MaybeOuter Switching Listed Listing Pair Themed Nothing Shapes AsRow Recorded IfTree ViaStateful Holder Loop CycleA CycleB Front ModeRow Dark ProvidedFold Tapper TapperIf Carrying Reshape GainsIf LosesIf Reshaping Nodes Realizing InData Plain Outer ForCounter ForFrame Slotted Positions Box Boxed Exchanged CardList Cardlists Inner Outer2 Selecting]
 

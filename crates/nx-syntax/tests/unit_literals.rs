@@ -209,6 +209,8 @@ fn a_units_clause_follows_a_type_or_a_case() {
         ("type Channel = float64 units { px  %=1 }", vec!["px", "%=1"]),
         ("type Other = Duration units { min=60000 }", vec!["min=60000"]),
         ("type A = B units { x }\n\ntype C = float64", vec!["x"]),
+        ("type Opacity = float64 where in 0.0..=1.0 optional units { %=0.01 }", vec!["%=0.01"]),
+        ("type Loose = Duration optional units { ms }", vec!["ms"]),
         (
             "type Length = | auto | px { value: float64 } units { px  in=96 } | percent { value: float64 } units { % }",
             vec!["px", "in=96", "%"],
@@ -234,9 +236,47 @@ fn units_stays_usable_as_a_name() {
         "let f(units:int): int = { units }",
         "<Gradient units=box />",
         "type units = float64 units { units }",
+        "type optional = float64",
+        "type Field = { optional: boolean  units: int }",
+        "type Rate = optional optional units { %=0.01 }",
+        "type A = | optional | units { units: int }",
+        "type A = | optional { value: int } | none",
+        "let optional = 3\n\nlet f(optional:int): int = { optional }",
+        "type A = B\n\nlet optional = 2",
         "type A = B\n\nlet units = 2",
     ] {
         parses(source);
+    }
+}
+
+/// On a union case `implicit` says whether a plain number is accepted.
+#[test]
+fn optional_units_belong_on_a_numeric_alias() {
+    for (source, advice) in [
+        (
+            "type L = | px { value: float64 } optional units { px } | auto",
+            "write `implicit px`",
+        ),
+        (
+            "type L extends B = | px optional units { px } | auto",
+            "write `implicit px`",
+        ),
+        (
+            "type L = px { value: float64 } optional units { px } | auto",
+            "write `implicit px`",
+        ),
+        (
+            "type L = | px(value: float64) optional units { px } | auto",
+            "write `implicit px`",
+        ),
+        (
+            "type L = | implicit px { value: float64 } optional units { px }",
+            "leave `optional` out",
+        ),
+    ] {
+        let (code, message) = error(source);
+        assert_eq!(code, "invalid-units", "{source}");
+        assert!(message.contains(advice), "{source}: {message}");
     }
 }
 
@@ -263,6 +303,8 @@ fn units_on_a_type_written_in_place_ask_for_an_alias() {
     for source in [
         "export let d: float64 units { s=1000 } = 5",
         "type A = {\n  d: float64 units { s=1000 }\n  e: int\n}",
+        "type A = {\n  d: float64 optional units { s=1000 }\n  e: int\n}",
+        "export let d: float64 optional units { s=1000 } = 5",
         "type A = {\n  d: float64 where >= 0.0 units { ms s=1000 } = 5s\n}",
         "let f(d: float64 units { s=1 }) = { d }",
         "component <A d: float64 units { s=1 } /> = { <p/> }",

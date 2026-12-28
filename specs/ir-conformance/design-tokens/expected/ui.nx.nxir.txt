@@ -1,7 +1,7 @@
 module ui.nx fingerprint 5984742701993045455
-links @nx/color/color.nx version "f8c78cf1f27c0a65" fingerprint 3805975747866978842
-links @nx/design/types.nx version "86897670ff1a03b4" fingerprint 2902875488697751092
-links @nx/design/tokens.nx version "86897670ff1a03b4" fingerprint 3401249793334608634
+links @nx/color/color.nx version "e16c0b63e7ed35c3" fingerprint 7513920818420951632
+links @nx/design/types.nx version "eba5cc449d5061e1" fingerprint 12134052452614620979
+links @nx/design/tokens.nx version "eba5cc449d5061e1" fingerprint 12419208827971164026
 requires environment-v1 constraints-v1
 entrypoints functions [] components [Box Text Button]
 

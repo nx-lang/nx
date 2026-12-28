@@ -13,7 +13,7 @@
     {"path": "/text", "module": "@nx/design/tokens.nx", "start": 3197, "end": 3340}
   ],
   "main.nx::componentFollowsCore": [
-    {"path": "", "module": "main.nx", "start": 3954, "end": 3961}
+    {"path": "", "module": "main.nx", "start": 3956, "end": 3963}
   ],
   "main.nx::contrast": [
     {"path": "/0", "module": "main.nx", "start": 712, "end": 823},

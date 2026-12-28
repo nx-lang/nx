@@ -24,21 +24,21 @@ whether HTML, drawn UI or a native toolkit.
 ## Value types
 
 Each type maps to one [DTCG 2025.10](https://www.designtokens.org/) type, so tools can export
-tokens directly. The aliases are transparent: `padding=12` is valid where a `Spacing` is expected,
-and only tools see the difference. Those that measure something take a
-[unit](/reference/syntax/types#units): `padding=12px`, `duration=1.5s`. `Opacity` and `LineHeight` take a
-percentage: `opacity=50%`, `lineHeight=150%`.
+tokens directly. The aliases are transparent: a calculated number is valid where a `Spacing` is
+expected, and only tools see the difference. Those that measure something need a
+[unit](/reference/syntax/types#units) on a written number: `padding=12px`, `duration=1.5s`. For `Opacity` and
+`LineHeight` it is optional: `opacity=50%` or `0.5`, `lineHeight=150%` or `1.5`.
 
 | Type | Values | DTCG type |
 | --- | --- | --- |
 | `Color` | `@nx/color`'s `Color`, in any space | `color` |
-| `Spacing`, `Radius`, `BorderWidth` | finite, at least 0, in layout units; takes `px` | `dimension` |
-| `FontSize` | finite, above 0, in layout units; takes `px` | `dimension` |
-| `LineHeight` | finite, above 0, a multiple of the font size; takes `%` | `number` |
-| `Opacity` | 0 to 1; takes `%` | `number` |
+| `Spacing`, `Radius`, `BorderWidth` | finite, at least 0, in layout units; written with `px` | `dimension` |
+| `FontSize` | finite, above 0, in layout units; written with `px` | `dimension` |
+| `LineHeight` | finite, above 0, a multiple of the font size; may be written with `%` | `number` |
+| `Opacity` | 0 to 1; may be written with `%` | `number` |
 | `FontWeight` | `int` from 1 to 1000; 400 is regular, 700 bold | `fontWeight` |
 | `FontFamily` | a family name, or `"sans-serif"`, `"serif"`, `"monospace"` | `fontFamily` |
-| `Duration` | finite, at least 0, in milliseconds; takes `ms` and `s` | `duration` |
+| `Duration` | finite, at least 0, in milliseconds; written with `ms` or `s` | `duration` |
 | `Easing` | a cubic Bézier curve, `x1 y1 x2 y2`, as in CSS `cubic-bezier()`: `(0.4, 0, 0.2, 1)` | `cubicBezier` |
 | `Shadow` | `offsetX offsetY blur spread color`, as in CSS `box-shadow` | `shadow` |
 | `TextStyle` | `family size weight lineHeight` | `typography` |
@@ -164,7 +164,7 @@ Because the roles read `env.font`, changing a font scale restyles every role tha
 ```nx
 import "@nx/design"
 
-let root() = { provide env.font.size.md=18 { env.text.body.size } }
+let root() = { provide env.font.size.md=18px { env.text.body.size } }
 ```
 
 ```nx output
@@ -271,7 +271,7 @@ let brand: env.Update = <env.Update
       />
     }
   }
-  radius=<RadiusScale.Update md=8 lg=12 />
+  radius=<RadiusScale.Update md=8px lg=12px />
 />
 
 provide env with brand

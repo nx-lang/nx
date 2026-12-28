@@ -5,6 +5,7 @@
 import type { SourceCase, SourceCaseVisualizer, SourceEditorHints, SourceValueFormat } from "@nx-lang/language-protocol";
 
 import {
+  exactlyInUnit,
   isHexColor,
   isNumericLiteral,
   writtenNumber,
@@ -193,6 +194,9 @@ export function numberProblem(target: EditTarget, entry: string): string | undef
   if (target.signed === false && number.startsWith("-")) {
     return "Cannot be negative here";
   }
+  if (suffix === "" && target.usual !== undefined && Number(number) !== 0) {
+    return `Needs ${listed([...(target.units?.keys() ?? [])])}`;
+  }
   const problem = rangeProblem(number, hintsFor(target, suffix));
   return problem === undefined ? undefined : problem + suffix;
 }
@@ -257,8 +261,9 @@ export interface Choice {
 
 /**
  * The choices of `hints` that `kind`'s editor takes, as its field holds them: a number's text for a
- * number, a string's content for a text or a color. A plain number reads in the unit `suffix`, when
- * the value is written in one of `units`, so that picking it keeps the unit.
+ * number, a string's content for a text or a color. A plain number reads in the unit `suffix`, one of
+ * `units`: the value's own, so that picking the choice keeps it, or the one its place needs. A choice
+ * that can't be written exactly in that unit is left out.
  */
 export function choicesOf(
   hints: SourceEditorHints | undefined,
@@ -271,20 +276,15 @@ export function choicesOf(
   for (const choice of hints?.choices ?? []) {
     const value = choice.value;
     if (kind === "number" && value.kind === "number" && isNumericLiteral(value.text)) {
-      const converted = unit === undefined ? value.text : inUnit(Number(value.text), unit.factor) + suffix;
-      choices.push({ value: converted, label: choice.label });
+      const converted = unit === undefined ? value.text : exactlyInUnit(value.text, unit.factor);
+      if (converted !== undefined) {
+        choices.push({ value: unit === undefined ? converted : converted + suffix, label: choice.label });
+      }
     } else if ((kind === "text" || kind === "color") && value.kind === "string") {
       choices.push({ value: value.value, label: choice.label });
     }
   }
   return choices;
-}
-
-/** `value`, a number in a type's own unit, as the text of a number in a unit worth `factor`. */
-function inUnit(value: number, factor: number): string {
-  const digits = String(Number((value / factor).toPrecision(12)));
-  // An exponent needs decimals before it to read as one.
-  return digits.replace(/^(-?\d+)e/, "$1.0e");
 }
 
 /**

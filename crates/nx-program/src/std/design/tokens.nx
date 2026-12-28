@@ -111,7 +111,7 @@ export type SpaceScale = {
 
 /// Gaps, padding and margins.
 export environment space: SpaceScale =
-  <SpaceScale none=0 xxs=2 xs=4 sm=8 md=12 lg=16 xl=24 xxl=32 xxxl=48 />
+  <SpaceScale none=0 xxs=2px xs=4px sm=8px md=12px lg=16px xl=24px xxl=32px xxxl=48px />
 
 /// The corner radius scale.
 export type RadiusScale = {
@@ -124,7 +124,7 @@ export type RadiusScale = {
 }
 
 /// Corner radii.
-export environment radius: RadiusScale = <RadiusScale none=0 sm=2 md=4 lg=8 xl=12 full=9999 />
+export environment radius: RadiusScale = <RadiusScale none=0 sm=2px md=4px lg=8px xl=12px full=9999px />
 
 /// Border and divider widths.
 export type BorderWidthScale = {
@@ -133,7 +133,7 @@ export type BorderWidthScale = {
 }
 
 /// Border and divider widths.
-export environment borderWidth: BorderWidthScale = <BorderWidthScale thin=1 thick=2 />
+export environment borderWidth: BorderWidthScale = <BorderWidthScale thin=1px thick=2px />
 
 // ------------------------------------------------------------------------------------------------
 // Type
@@ -174,7 +174,7 @@ export type Fonts = {
 /// The font scales.
 export environment font: Fonts = <Fonts
   family=<FontFamilies sans="sans-serif" mono="monospace" />
-  size=<FontSizeScale xs=12 sm=14 md=16 lg=18 xl=20 xxl=24 xxxl=30 />
+  size=<FontSizeScale xs=12px sm=14px md=16px lg=18px xl=20px xxl=24px xxxl=30px />
   weight=<FontWeights regular=400 medium=500 semibold=600 bold=700 />
 />
 
@@ -264,7 +264,7 @@ export type Motion = {
 
 /// Animation timing.
 export environment motion: Motion = <Motion
-  duration=<Durations fast=100 normal=200 slow=300 />
+  duration=<Durations fast=100ms normal=200ms slow=300ms />
   easing=<Easings
     standard=(0.2, 0, 0, 1)
     enter=(0.05, 0.7, 0.1, 1)

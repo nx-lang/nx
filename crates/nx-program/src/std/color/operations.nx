@@ -5,13 +5,13 @@
 import "./color.nx"
 
 /// An sRGB channel in [0, 255], where 100% is 255.
-type ByteChannel = float64 units { %=2.55 }
+type ByteChannel = float64 optional units { %=2.55 }
 
 /// An angle around the hue circle, in degrees; any number of turns either way.
-type HueAngle = float64 units { deg  turn=360 }
+type HueAngle = float64 optional units { deg  turn=360 }
 
 /// An Oklch chroma or an Oklab `a` or `b` coordinate. As in CSS, 100% is 0.4.
-type OklabAmount = float64 units { %=0.004 }
+type OklabAmount = float64 optional units { %=0.004 }
 
 // ------------------------------------------------------------------------------------------------
 // Constructors

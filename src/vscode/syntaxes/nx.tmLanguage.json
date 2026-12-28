@@ -3187,14 +3187,17 @@
       ]
     },
     "units-clause": {
-      "comment": "The units a numeric alias or a union case takes: `units { ms  s=1000 }`. `units` is a keyword only here; anywhere else it is an ordinary name.",
+      "comment": "The units a numeric alias or a union case takes: `units { ms  s=1000 }`, or `optional units { … }`. Both words are keywords only here; anywhere else they are ordinary names.",
       "name": "meta.type.units.nx",
-      "begin": "\\b(units)\\s*(\\{)",
+      "begin": "\\b(?:(optional)\\s+)?\\b(units)\\s*(\\{)",
       "beginCaptures": {
         "1": {
-          "name": "keyword.other.units.nx"
+          "name": "storage.modifier.optional.nx"
         },
         "2": {
+          "name": "keyword.other.units.nx"
+        },
+        "3": {
           "name": "punctuation.section.block.begin.nx"
         }
       },

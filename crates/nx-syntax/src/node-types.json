@@ -1569,6 +1569,11 @@
     }
   },
   {
+    "type": "optional_modifier",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "parenthesized_expression",
     "named": true,
     "fields": {},
@@ -2863,7 +2868,18 @@
   {
     "type": "units_clause",
     "named": true,
-    "fields": {},
+    "fields": {
+      "optional": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "optional_modifier",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": false,
@@ -3744,6 +3760,10 @@
   },
   {
     "type": "object",
+    "named": false
+  },
+  {
+    "type": "optional",
     "named": false
   },
   {

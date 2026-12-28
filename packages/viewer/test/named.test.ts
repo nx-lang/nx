@@ -26,7 +26,7 @@ const CARD = [
   'import "@nx/design"',
   'import "@nx/color" as c',
   "",
-  'component <Card padding: Spacing = 16 background?: Color radius: Radius = 0 title: string = "" fill: Color = #ffffff /> = {',
+  'component <Card padding: Spacing = 16px background?: Color radius: Radius = 0 title: string = "" fill: Color = #ffffff /> = {',
   "  <div />",
   "}",
   "",
@@ -34,13 +34,13 @@ const CARD = [
   "  <Card fill={env.color.accent} />",
   "}",
   "",
-  "let gap: Spacing = 6",
+  "let gap: Spacing = 6px",
   "",
   "let wide: Color = #e11d48",
   "",
   "let vivid: Color = { c.oklch(0.85, 0.4, 145) }",
   "",
-  "let root() = <Card padding=8 radius={env.radius.md} fill={standardPalette.green500} />",
+  "let root() = <Card padding=8px radius={env.radius.md} fill={standardPalette.green500} />",
   "",
   "let tokened() = <Card padding={env.space.md} background={env.color.surface} />",
   "",
@@ -69,15 +69,15 @@ const PLAIN = [
   "",
   "let sunset: Paint = #f59e0b",
   "let empty: Paint = none",
-  "let step: Spacing = 4",
+  "let step: Spacing = 4px",
   "let closed: Gap = none",
-  "let two: Gap = 2",
+  "let two: Gap = 2px",
   "let all: Insets = {two}",
   "type Wrap = | none | implicit paint { p: Paint }",
   'let hello: Title = "Hello"',
   "let on: Flag = true",
   "",
-  "component <Box gap: Gap = 2 padding: Insets = none label: Label = none shown: Shown = auto wrap: Wrap = none /> = {",
+  "component <Box gap: Gap = 2px padding: Insets = none label: Label = none shown: Shown = auto wrap: Wrap = none /> = {",
   "  <div />",
   "}",
   "",
@@ -192,7 +192,7 @@ describe("named values", () => {
     const element = show(await card());
     button(element, "root.body.padding")!.click();
     const rows = listed(element);
-    assert.equal(rows[0], "Default 16");
+    assert.equal(rows[0], "Default 16px");
     assert.equal(rows[1], "# Environment");
     assert.deepEqual(
       rows.slice(2, 11),
@@ -487,7 +487,7 @@ describe("named values", () => {
     assert.ok(field, "the number's field opens");
     field.textContent = "14";
     press(field, "Enter");
-    assert.deepEqual(fired, [{ key: "tokened.body.padding.value", edit: { kind: "setValue", value: { kind: "number", text: "14" } } }]);
+    assert.deepEqual(fired, [{ key: "tokened.body.padding.value", edit: { kind: "setValue", value: { kind: "number", text: "14px" } } }]);
   });
 
   it("offers a let's named values after its value", async () => {
@@ -502,7 +502,7 @@ const DRAWING = [
   "",
   "let drawing() = <g.Circle cx=10 cy=10 r=8 opacity=0.5 fill=<g.Paint.color color=#2563eb/> />",
   "",
-  "let box() = <g.Rectangle width=10 height=10 rx=2 />",
+  "let box() = <g.Rectangle width=10 height=10 rx=2px />",
   "",
   "let blue: g.Paint = <g.Paint.color color=#2563eb/>",
   "",
@@ -641,7 +641,7 @@ describe("named values in graphics", () => {
       const field = root(element).querySelector<HTMLElement>(".field")!;
       field.textContent = "14";
       press(field, "Enter");
-      assert.deepEqual(fired, [{ key: "box.body.gap.value", edit: { kind: "setValue", value: { kind: "number", text: "14" } } }]);
+      assert.deepEqual(fired, [{ key: "box.body.gap.value", edit: { kind: "setValue", value: { kind: "number", text: "14px" } } }]);
     });
 
     it("replaces a named string and boolean", async () => {

@@ -471,7 +471,8 @@ impl Writer {
         Ok(())
     }
 
-    /// Emits one value in property position, in a form that reads back at a typed site.
+    /// Emits one value in property position, in a form that reads back at a typed site. A number at a type
+    /// whose units are required is the exception: it is written without one, which is an error there.
     ///
     /// <para>A number, string, boolean or empty value written directly as a property's value gets
     /// no node of its own: the property's node already says everything about it, and hovering the
@@ -1280,7 +1281,8 @@ fn unspellable_nested_list() -> String {
 ///
 /// `1.0` formats as `1` by default. An integer literal does bind at a float-typed site, but
 /// rendered output has to read back wherever it is pasted, including sites that supply no expected
-/// type: `let x = 1` infers `int`, so dropping the `.0` would round-trip a float as an integer.
+/// type: `let x = 1` infers `int`, so dropping the `.0` would round-trip a float as an integer. At a
+/// type whose units are required, it has to be given one, since a value doesn't know its type's.
 /// A real value as an NX literal, from its shortest round-trip digits. A `float32` is rendered from
 /// its own digits (`0.1`), not those of its `float64` widening, and reads back as the same value.
 fn format_real_literal(rendered: String, finite: bool) -> String {

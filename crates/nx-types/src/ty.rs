@@ -854,11 +854,16 @@ impl Type {
     }
 
     /// This type without the units that `other`, a type equal to it, does not have in the same
-    /// place.
+    /// place. Shared ones are optional when either type's are.
     pub(crate) fn with_shared_units(&self, other: &Type) -> Type {
         match (self, other) {
-            (Type::Constrained { units, .. }, _) if !units.same_as(&other.units()) => {
-                self.with_units(Units::default())
+            (Type::Constrained { units, .. }, _) => {
+                let others = other.units();
+                self.with_units(if units.same_as(&others) {
+                    units.joined_with(&others)
+                } else {
+                    Units::default()
+                })
             }
             (Type::Seq { item, occ }, Type::Seq { item: other, .. }) => {
                 Type::seq(item.with_shared_units(other), *occ)

@@ -521,6 +521,8 @@ export interface SourceProperty {
    * The units of the property's type, or of its items', declared directly or through aliases.
    */
   units?: SourceUnit[];
+  /** Present and `true` only where those units are optional, so that a plain number may be written. */
+  unitsOptional?: true;
   /**
    * The key of the suggestions that fit the property; present only when the request asked for
    * `suggestions` and the property's type has one.
@@ -597,6 +599,8 @@ export interface SourceDeclaration {
   bounds?: SourceBounds;
   /** The units of an alias or of a value's type, declared directly or through aliases. */
   units?: SourceUnit[];
+  /** Present and `true` only where those units are optional, so that a plain number may be written. */
+  unitsOptional?: true;
   /**
    * How a viewer presents the declaration, resolved from every visualizer declaration that applies
    * to it; present only when the request asked for `visualizers`.

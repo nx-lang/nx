@@ -35,7 +35,7 @@ let root() = { accent overlay }
 `alpha` that defaults to 1 and is not premultiplied:
 
 ```nx
-export type Hue = float32 where >= 0.0 && < 360.0 units { deg  turn=360 }
+export type Hue = float32 where >= 0.0 && < 360.0 optional units { deg  turn=360 }
 export type Color =
   | srgb {
       r: float32 where in 0.0..=1.0
@@ -101,8 +101,8 @@ Constructors accept float64 calculations, validate before narrowing, and round t
 | `oklch(l,c,h,alpha=1)` | `Color.oklch` | Lightness 0..1, nonnegative chroma, hue degrees |
 
 Every channel also takes a [percentage](/reference/syntax/types#units), and every hue `deg` or
-`turn`, so a color can be written as CSS writes it. So do amounts and weights: `lighten(x, 10%)`. 100% is the end of the channel's range: 255 for
-`rgb`, 1 for the rest, and 0.4 for Oklab's `a` and `b` and Oklch's chroma, as in CSS.
+`turn`, so a color can be written as CSS writes it. As there, the units are optional. Amounts and weights take a
+percentage too: `lighten(x, 10%)`. 100% is the end of the channel's range: 255 for `rgb`, 1 for the rest, and 0.4 for Oklab's `a` and `b` and Oklch's chroma, as in CSS.
 
 ```nx
 import "@nx/color" as c

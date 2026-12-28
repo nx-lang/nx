@@ -61,7 +61,7 @@ component <Card padding: Spacing = 0 radius: Radius = 0 fill: Color = #ffffff />
   <div />
 }
 
-let root() = <Card padding=8 />
+let root() = <Card padding=8px />
 "#;
 
 const SPACING: &str = "@nx/design/types.nx#Spacing";
@@ -133,11 +133,11 @@ fn a_user_alias_of_a_token_type_matches_it_but_not_the_reverse() {
         r#"import "@nx/design"
 
 type ButtonGap = Spacing
-let gap: ButtonGap = 6
-let tight: Spacing = 2
+let gap: ButtonGap = 6px
+let tight: Spacing = 2px
 
 component <Row gap: Spacing = 0 buttonGap: ButtonGap = 0 /> = { <div /> }
-let root() = <Row gap=1 />
+let root() = <Row gap=1px />
 "#,
     );
     let spacing = names(&tree, SPACING);
@@ -503,7 +503,7 @@ fn previews_follow_names_defaults_and_the_default_color_mode() {
         r#"import "@nx/design"
 import "@nx/color" as c
 
-let gap: Spacing = 4
+let gap: Spacing = 4px
 let wide: Spacing = { gap * 2 }
 let vivid: Color = { c.oklch(0.85, 0.4, 145) }
 component <Box padding: Spacing = 0 fill: Color = #ffffff /> = { <div /> }
@@ -583,7 +583,7 @@ fn unit_previews() {
         r#"type Duration = float64 units { ms  s=1000 }
 type Length = | auto | px { value: float64 } units { px }
 let slow: Duration = 1.5s
-let quick: Duration = 150.0
+let quick: Duration = 150.0ms
 let wide: Length = 12px
 component <Box time: Duration = 0 width: Length = auto /> = { <div /> }
 let root() = <Box />
@@ -596,7 +596,7 @@ let root() = <Box />
             .map(|preview| preview.value)
     };
     assert_eq!(preview("slow").as_deref(), Some("1500"));
-    assert_eq!(preview("quick").as_deref(), Some("150.0"));
+    assert_eq!(preview("quick").as_deref(), Some("150"));
     assert_eq!(preview("wide"), None);
 }
 
@@ -655,7 +655,7 @@ let root() = <Box />
 
 #[test]
 fn this_documents_lets_carry_keys() {
-    let tree = tree("import \"@nx/design\"\n\nlet gap: Spacing = 4\nlet red = #ff0000\n");
+    let tree = tree("import \"@nx/design\"\n\nlet gap: Spacing = 4px\nlet red = #ff0000\n");
     let key = |name: &str| {
         tree.declarations
             .iter()
@@ -692,8 +692,8 @@ fn graphics_properties_use_the_design_aliases() {
 import "@nx/design"
 
 let root() = <g.Group>
-  <g.Rectangle width=10 height=10 rx=2 stroke=<g.Stroke paint=none width=1 /> />
-  <g.Text text="Hi" fontSize=12 />
+  <g.Rectangle width=10 height=10 rx=2px stroke=<g.Stroke paint=none width=1px /> />
+  <g.Text text="Hi" fontSize=12px />
 </g.Group>
 "#,
     );
@@ -717,7 +717,7 @@ let root() = <g.Group>
 #[test]
 fn a_value_with_no_matching_suggestion_adds_no_declaration() {
     let tree = tree(
-        "import \"@nx/design\"\ncomponent <Box padding: Spacing = 0 /> = { <div /> }\nlet root() = <Box padding=4 />",
+        "import \"@nx/design\"\ncomponent <Box padding: Spacing = 0 /> = { <div /> }\nlet root() = <Box padding=4px />",
     );
     assert!(names(&tree, SPACING).contains(&"env.space.md".to_string()));
     let listed = tree
@@ -755,7 +755,7 @@ fn a_union_takes_the_values_of_its_implicit_case() {
 import "@nx/design"
 let brand: Color = #e11d48
 let sunset: Paint = #f59e0b
-let gap: Spacing = 4
+let gap: Spacing = 4px
 component <Badge tint: Color line: Paint maybe?: Color /> = {
   <Circle cx=1 cy=1 r=1 fill={tint} />
 }
@@ -812,7 +812,7 @@ type Gap = | none | implicit step { value: Spacing }
 type Insets = | none | implicit all { size: Gap }
 let wide: Length = 12
 let size: float64 = 12
-let step: Spacing = 4
+let step: Spacing = 4px
 let gap: Gap = 4
 component <Box width: Length gap: Gap padding: Insets /> = { <div /> }
 let root() = <Box width=1 gap=1 padding={gap} />

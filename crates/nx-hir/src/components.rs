@@ -1604,14 +1604,9 @@ pub fn erase_type_parameters(ty: &ast::TypeRef, params: &[Name]) -> ast::TypeRef
         ast::TypeRef::AnyFunction { return_type } => {
             ast::TypeRef::any_function(erase_type_parameters(return_type, params))
         }
-        ast::TypeRef::Constrained {
-            base,
-            pattern,
-            units,
-        } => ast::TypeRef::Constrained {
+        ast::TypeRef::Constrained { base, pattern } => ast::TypeRef::Constrained {
             base: Box::new(erase_type_parameters(base, params)),
             pattern: pattern.clone(),
-            units: units.clone(),
         },
     }
 }

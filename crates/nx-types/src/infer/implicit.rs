@@ -5,6 +5,7 @@
 //! the branches and items of an expression, and each value it reaches is kept, read as the case, or
 //! reported on its own. What was read as the case is recorded for the rewrite after checking.</para>
 
+use super::units::CaseSite;
 use super::{
     occurrence_operand_hint, ConstraintCheckSite, ContextualResolution, InferenceContext,
     UnionEntry, UnitSite,
@@ -454,14 +455,16 @@ impl InferenceContext<'_> {
         }
         self.unknown_implicit_values.remove(&expr);
         let percent = self.percent_at_union(site);
-        let written_out = matches!(percent, Some((_, Some(_))))
-            .then(|| format!("<{} {}=", site.case_name(), site.field));
         if let Some((meaning, case)) = percent {
             if self.report_scaling(expr, &meaning, case.as_deref()) {
                 return false;
             }
         }
-        self.note_missing_percent_in_case(expr, &site.field_ty, written_out);
+        let case = CaseSite {
+            taken: self.units_of_other_cases(site),
+            element: format!("<{} {}=", site.case_name(), site.field),
+        };
+        self.note_missing_unit(expr, &site.field_ty, Some(&case));
 
         let (item, occurrence) = written.split();
         let mut item_check = None;
@@ -623,6 +626,26 @@ impl InferenceContext<'_> {
             format!("`%` is a `{name}`"),
             Some(format!("<{name} {field}={{…}} />")),
         ))
+    }
+
+    /// The suffixes that make a number written at the union of `site` a case other than its implicit
+    /// one.
+    fn units_of_other_cases(&self, site: &ImplicitSite) -> Vec<Name> {
+        let Type::Union(union) = &site.union else {
+            return Vec::new();
+        };
+        let Some(entry) = self.union_entry_for(&union.name, union.origin()) else {
+            return Vec::new();
+        };
+        let others = entry
+            .def
+            .cases
+            .iter()
+            .filter(|case| case.name != site.case.member);
+        others
+            .filter_map(|case| case.units.as_ref())
+            .flat_map(|clause| clause.units.iter().map(|unit| unit.name.clone()))
+            .collect()
     }
 
     /// The suffixes a number written at `ty` takes from its own declaration: a numeric type's

@@ -1,6 +1,6 @@
 //! Units of numeric types, and the exact arithmetic that gives a number with a unit its value.
 
-use nx_hir::{Name, UnitDef};
+use nx_hir::{Name, UnitsClause};
 use std::fmt;
 use std::sync::Arc;
 
@@ -107,6 +107,11 @@ impl Decimal {
         )
     }
 
+    /// 1, the factor of a unit that keeps the number as it is.
+    pub(crate) fn one() -> Self {
+        Self::normalized(false, vec![1], 0)
+    }
+
     /// 0.01, what one percent is as a fraction.
     pub fn percent() -> Self {
         Self::normalized(false, vec![1], -2)
@@ -124,6 +129,32 @@ impl Decimal {
             return None;
         }
         self.to_string().parse().ok()
+    }
+
+    /// The exact quotient, or `None` when it has no finite decimal form. `None` too for a divisor
+    /// of zero, and for one longer than any factor a unit is likely to have.
+    pub fn divided_by(&self, divisor: &Self) -> Option<Self> {
+        if divisor.digits.is_empty() || divisor.digits.len() > 30 {
+            return None;
+        }
+        let by: u128 = divisor.digit_text().parse().ok()?;
+        // Each factor of 2 or 5 in the divisor takes at most one decimal, and it has fewer than four
+        // of them for each of its digits.
+        let decimals = divisor.digits.len() * 4;
+        let mut remainder = 0;
+        let mut quotient = Vec::with_capacity(self.digits.len() + decimals);
+        for digit in self.digits.iter().copied().chain(vec![0; decimals]) {
+            remainder = remainder * 10 + u128::from(digit);
+            quotient.push((remainder / by) as u8);
+            remainder %= by;
+        }
+        (remainder == 0).then(|| {
+            Self::normalized(
+                self.negative != divisor.negative,
+                quotient,
+                self.exponent - divisor.exponent - decimals as i64,
+            )
+        })
     }
 
     /// The nearest `float64`, infinite when out of range.
@@ -198,13 +229,14 @@ pub struct Unit {
 #[derive(Debug, Clone, Default)]
 pub struct Units {
     list: Option<Arc<[Unit]>>,
-    expects_percent: bool,
+    optional: bool,
 }
 
 impl Units {
     /// The units a `units` clause declares.
-    pub fn from_defs(defs: &[UnitDef]) -> Self {
-        let units: Vec<Unit> = defs
+    pub fn from_clause(clause: &UnitsClause) -> Self {
+        let units: Vec<Unit> = clause
+            .units
             .iter()
             .filter_map(|def| {
                 Some(Unit {
@@ -215,22 +247,22 @@ impl Units {
             .collect();
         Self {
             list: (!units.is_empty()).then(|| units.into()),
-            expects_percent: false,
+            optional: clause.optional,
         }
     }
 
-    /// These units for a type whose numbers are to be written with `%`, as the prelude's
-    /// `Percentage` is.
-    pub(crate) fn expecting_percent(self) -> Self {
+    /// Whether a number of the type has to be written with one of the units.
+    pub fn is_required(&self) -> bool {
+        !self.optional && !self.is_empty()
+    }
+
+    /// These units, as those of a type joined with one that has the same: optional when either's
+    /// are.
+    pub(crate) fn joined_with(&self, other: &Self) -> Self {
         Self {
-            expects_percent: true,
-            ..self
+            list: self.list.clone(),
+            optional: self.optional || other.optional,
         }
-    }
-
-    /// Whether a number written without `%` is worth a warning.
-    pub(crate) fn expects_percent(&self) -> bool {
-        self.expects_percent
     }
 
     /// Whether the type declares no units.
@@ -327,6 +359,29 @@ mod tests {
         assert_eq!(decimal("33.3").times(&Decimal::percent()).to_f64(), 0.333);
         assert_eq!(decimal("33.3").times(&Decimal::percent()).to_f32(), 0.333);
         assert_eq!(decimal("0").times(&Decimal::percent()), decimal("0"));
+    }
+
+    #[test]
+    fn a_quotient_is_exact_or_none() {
+        for (value, by, quotient) in [
+            ("0.2", "0.01", Some("20")),
+            ("-0.07", "0.01", Some("-7")),
+            ("90", "360", Some("0.25")),
+            ("1", "1024", Some("0.0009765625")),
+            ("255", "2.55", Some("100")),
+            ("0", "3", Some("0")),
+            ("128", "2.55", None),
+            ("100", "360", None),
+            ("1", "0", None),
+        ] {
+            assert_eq!(
+                decimal(value)
+                    .divided_by(&decimal(by))
+                    .map(|q| q.to_string()),
+                quotient.map(str::to_string),
+                "{value} / {by}"
+            );
+        }
     }
 
     #[test]

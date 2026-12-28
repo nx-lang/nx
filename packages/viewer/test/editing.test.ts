@@ -2416,6 +2416,131 @@ describe("numbers with a unit", () => {
   });
 });
 
+describe("a unit the type needs", () => {
+  const source = `import "@nx/visualizer"
+
+type Spacing = float64 units { px }
+type Duration = float64 where >= 0.0 units { s=1000  ms }
+type Turn = float64 units { turn=360  grade=0.9 }
+type Opacity = float64 where in 0.0..=1.0 optional units { %=0.01 }
+type Hide = | never | implicit after { delay: Duration }
+type Len = | implicit part { value: Percentage } | percent { value: float64 } units { % }
+
+type Card = {
+  padding?: Spacing
+  delay?: Duration
+  opacity?: Opacity
+  rate?: Percentage
+  off?: Percentage
+  angle?: Turn
+  hide?: Hide
+  len?: Len
+  gap: Spacing = 0
+  wait: Duration = 1.5s
+}
+
+visualizer Card = <ElementVisualizer>
+  <PropertyVisualizer property=rate>
+    <ValueChoice value=0.5 label="Half" />
+  </PropertyVisualizer>
+  <PropertyVisualizer property=angle>
+    <ValueChoice value=90 label="Right" />
+    <ValueChoice value=100 label="Inexact" />
+  </PropertyVisualizer>
+</ElementVisualizer>
+
+let card = <Card />
+
+let plain = <Card padding=8 delay=250 rate=0.2 off=0 angle=100 hide=250 len=0.2 />
+`;
+
+  const shown = async (): Promise<NxViewerElement> =>
+    show(await treeOf([{ uri: "nx:///needed.nx", identity: "needed.nx", source }], { visualizers: { modules: [] } }));
+
+  function reads(element: NxViewerElement): string {
+    const open = field(element)!;
+    const unit = open.nextElementSibling as HTMLElement | null;
+    return `${open.textContent}|${unit?.className === "number-unit" && !unit.hidden ? unit.textContent : ""}`;
+  }
+
+  /** Opens the value `key`, or adds the property `name` of `card`, and types `entry`. */
+  async function typed(open: { key: string } | { name: string }, entry: string): Promise<{ opened: string; text?: string; problem?: string | null | undefined }> {
+    const element = await shown();
+    const { edits } = events(element);
+    if ("key" in open) {
+      rendered(element, `plain.value.${open.key}.value`).click();
+    } else {
+      add(element, "card.value", open.name);
+    }
+    const opened = reads(element);
+    enter(element, entry);
+    const edit = edits.at(-1)?.edit;
+    return edit !== undefined && "value" in edit && edit.value.kind === "number" ? { opened, text: edit.value.text } : { opened, problem: note(element) };
+  }
+
+  it("is beside the field of a property that isn't set", async () => {
+    assert.deepEqual(await typed({ name: "padding" }, "12"), { opened: "|px", text: "12px" });
+    assert.deepEqual(await typed({ name: "delay" }, "250"), { opened: "|ms", text: "250ms" }, "the unit worth 1, not the first");
+    assert.deepEqual(await typed({ name: "delay" }, "1.5s"), { opened: "|ms", text: "1.5s" });
+    assert.deepEqual(await typed({ name: "angle" }, "0.5"), { opened: "|turn", text: "0.5turn" }, "the first, where none is worth 1");
+    assert.deepEqual(await typed({ name: "gap" }, "4"), { opened: "0|px", text: "4px" });
+    assert.deepEqual(await typed({ name: "wait" }, "2"), { opened: "1.5|s", text: "2s" });
+    assert.deepEqual(await typed({ name: "opacity" }, "0.5"), { opened: "|", text: "0.5" }, "optional units aren't written");
+  });
+
+  it("is given to a plain number, which opens as the same value", async () => {
+    assert.deepEqual(await typed({ key: "padding" }, "9"), { opened: "8|px", text: "9px" });
+    assert.deepEqual(await typed({ key: "rate" }, "30"), { opened: "20|%", text: "30%" });
+    assert.deepEqual(await typed({ key: "off" }, "5"), { opened: "0|%", text: "5%" });
+    assert.deepEqual(await typed({ key: "hide" }, "300"), { opened: "250|ms", text: "300ms" });
+  });
+
+  it("is asked for where the number can't be written in it exactly", async () => {
+    assert.deepEqual(await typed({ key: "angle" }, "90"), { opened: "100|", problem: "Needs turn or grade" });
+    assert.deepEqual(await typed({ key: "angle" }, "0"), { opened: "100|", text: "0" });
+    assert.deepEqual(await typed({ key: "angle" }, "0.5turn"), { opened: "100|", text: "0.5turn" });
+  });
+
+  it("isn't given where it selects another case", async () => {
+    assert.deepEqual(await typed({ key: "len" }, "0.3"), { opened: "0.2|", text: "0.3" });
+  });
+
+  it("changes nothing until the value changes", async () => {
+    const element = await shown();
+    const { edits } = events(element);
+    rendered(element, "plain.value.rate.value").click();
+    press(field(element)!, "Enter");
+    assert.deepEqual(edits, []);
+    assert.match(rendered(element, "plain.value.rate.value").textContent ?? "", /0\.2/);
+  });
+
+  it("is taken back with the change when that is cancelled", async () => {
+    const element = await shown();
+    element.liveTypingDelay = 0;
+    const { edits } = events(element);
+    rendered(element, "plain.value.rate.value").click();
+    press(field(element)!, "ArrowUp");
+    press(field(element)!, "Escape");
+    const texts = edits.map(({ edit }) => (edit.kind === "setValue" && edit.value.kind === "number" ? edit.value.text : ""));
+    assert.equal(texts.at(-1), "0.2");
+  });
+
+  it("is written on a choice, which is left out where that isn't exact", async () => {
+    const element = await shown();
+    const { edits } = events(element);
+    add(element, "card.value", "rate");
+    press(field(element)!, "ArrowDown", { altKey: true });
+    const rows = choices(element);
+    assert.deepEqual(rows.map((row) => row.dataset["value"]), ["50%"]);
+    rows[0]!.click();
+    assert.deepEqual(edits.at(-1)?.edit, { kind: "addProperty", name: "rate", value: { kind: "number", text: "50%" } });
+    const other = await shown();
+    add(other, "card.value", "angle");
+    press(field(other)!, "ArrowDown", { altKey: true });
+    assert.deepEqual(choices(other).map((row) => row.dataset["value"]), ["0.25turn"]);
+  });
+});
+
 describe("plain values at a union", () => {
   /** Opens the value `key` of the `implicit` fixture and types `entry`; answers the text it writes. */
   async function typed(key: string, entry: string): Promise<{ text?: string | undefined; problem?: string | null | undefined }> {

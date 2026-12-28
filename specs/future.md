@@ -2476,13 +2476,16 @@ wide-gamut color, and the playground and Visual tools around them.
 `add-unit-literals` gave numbers a suffix, `50%`, `12px`, `1.5s`, that the type of the site gives a
 meaning to. Left for later:
 
-- A warning like `Percentage`'s, `percentage-without-unit`, for other types whose plain numbers are easy to
-  misread, declared in their `units`.
+- Plain numbers in calculations and comparisons, `{gap + 4}` or `{elapsed > 250}`, and ones read by name,
+  `let short = 250` then `duration={short}`. `require-units` checks only a number that is itself the value.
+  Checking the rest would take units that are part of the type.
 - A visualizer for a type built on another alias, such as `type Progress = Percentage where in 0.0..=1.0`.
   It is refused today, since the alias's target is not a primitive type.
 - `units` on a type written in place, `opacity: float64 units { %=0.01 }`.
 - Suffixes in `where` bounds and match patterns, `where in 0%..=100%`.
-- Printing evaluated values with suffixes, and completing suffixes in the editor.
+- Printing evaluated values with suffixes. `nxlang run` prints `duration=250`, which is an error where it is
+  pasted. The printer would need the types of the libraries a file imports, which it doesn't have.
+- Completing suffixes in the editor.
 - Textual JSON forms such as `"50%"` (NXE18 in `docs/drawn-ui-proposal-nx-enhancements.md`).
 - A constrained type as a type argument, so that a range can be `<Range T=Duration/>`. Units alone are
   already accepted there.

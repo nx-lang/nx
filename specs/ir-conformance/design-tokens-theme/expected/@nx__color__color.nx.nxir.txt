@@ -1,16 +1,16 @@
-module @nx/color/color.nx fingerprint 3805975747866978842
+module @nx/color/color.nx fingerprint 7513920818420951632
 requires update-records-v1 property-unions-v1 constraints-v1
 entrypoints functions [] components []
 
-alias Hue @4:1-4:74
+alias Hue @4:1-4:83
 
-alias ColorChannelFraction @7:1-7:72
+alias ColorChannelFraction @7:1-7:81
 
-alias ColorFraction @10:1-10:46
+alias ColorFraction @10:1-10:55
 
-alias Chroma @13:1-13:53
+alias Chroma @13:1-13:62
 
-alias OklabAxis @16:1-16:43
+alias OklabAxis @16:1-16:52
 
 union Color @22:1-50:6
   case srgb

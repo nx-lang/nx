@@ -249,6 +249,21 @@ fn highlights_capture_units() {
     assert_eq!(count("operator", "%"), 1, "{captures:?}");
 }
 
+/// Spec: "Suffixed literals and units are scoped".
+#[test]
+fn highlights_capture_optional_only_before_units() {
+    let captures = highlight_captures(
+        "type Opacity = float64 optional units { %=0.01 }\ntype Field = { optional: boolean }",
+    );
+    let names: Vec<_> = captures
+        .iter()
+        .filter(|(_, text)| text == "optional")
+        .map(|(name, _)| name.as_str())
+        .collect();
+    assert_eq!(names.iter().filter(|name| **name == "keyword").count(), 1);
+    assert!(names.len() > 1, "{captures:?}");
+}
+
 /// Spec: "Spreads are highlighted".
 #[test]
 fn highlights_capture_a_spread_apart_from_a_function_types_dots() {

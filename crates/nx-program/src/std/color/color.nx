@@ -1,19 +1,19 @@
 // Unstable renderer-independent color standard library.
 
 /// A hue in degrees, in [0, 360).
-export type Hue = float32 where >= 0.0 && < 360.0 units { deg  turn=360 }
+export type Hue = float32 where >= 0.0 && < 360.0 optional units { deg  turn=360 }
 
 /// A channel, a lightness or an alpha a color stores, as a fraction: 50% is 0.5.
-type ColorChannelFraction = float32 where in 0.0..=1.0 units { %=0.01 }
+type ColorChannelFraction = float32 where in 0.0..=1.0 optional units { %=0.01 }
 
 /// A channel, an alpha, an amount or a weight a function takes or returns, as a fraction: 50% is 0.5.
-type ColorFraction = float64 units { %=0.01 }
+type ColorFraction = float64 optional units { %=0.01 }
 
 /// An Oklch chroma. As in CSS, 100% is 0.4.
-type Chroma = float32 where >= 0.0 units { %=0.004 }
+type Chroma = float32 where >= 0.0 optional units { %=0.004 }
 
 /// An Oklab `a` or `b` coordinate. As in CSS, 100% is 0.4.
-type OklabAxis = float32 units { %=0.004 }
+type OklabAxis = float32 optional units { %=0.004 }
 
 /// A color, in the color space it was written in. Alpha is non-premultiplied in every space.
 ///

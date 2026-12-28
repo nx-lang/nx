@@ -204,10 +204,6 @@ pub enum TypeRef {
         base: Box<TypeRef>,
         /// The pattern its values must match.
         pattern: NumericPattern,
-        /// The suffixes a number of the type takes, in the type published for a declaration that
-        /// is not annotated. Source declares units only on an alias, so lowering leaves this empty,
-        /// and `pattern` has no terms when the published type has units alone.
-        units: Vec<crate::UnitDef>,
     },
 }
 
@@ -875,10 +871,7 @@ pub fn spell_type_ref(ty: &TypeRef) -> String {
         TypeRef::AnyFunction { return_type } => {
             spell_function_reference_type(&spell_type_ref(return_type))
         }
-        TypeRef::Constrained { base, pattern, .. } if pattern.terms.is_empty() => {
-            spell_type_ref(base)
-        }
-        TypeRef::Constrained { base, pattern, .. } => {
+        TypeRef::Constrained { base, pattern } => {
             format!("{} where {}", spell_type_ref(base), pattern.spelling())
         }
     }
