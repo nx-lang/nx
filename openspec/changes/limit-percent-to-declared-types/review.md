@@ -197,40 +197,44 @@ Tried at 937f888 with about 300 programs, and with about 140,000 random expressi
 ## New Findings Discovered During 2026-12-28 07:17 Review of Percentage
 Reviewed commit eb4732d alone. Tried with about 200 programs through `validate_workspace`, `nxlang run`, `typegen` and `codegen` built from it, and the same `typegen` and link checks through a build of its parent, 121b4c2, to see what changed.
 
-### 🟡 Fixed - RF20 C# typegen turns a dependency's or a file's own `Percentage` into `double`
+### ✅ Verified - RF20 C# typegen turns a dependency's or a file's own `Percentage` into `double`
 - **Severity:** High
 - **Confidence:** High
 - **Evidence:** The prelude's alias is found by name alone, where the name may belong to another module.
   - Library `dep` has `export type Percentage = { v:float64 }`, `export type X = Percentage` and `export type Xs = Percentage+`. Library `app` has `import { X, Xs } from "../dep"` and `export type B = { a:X b:Xs }`. C# for `app` is now `public double A` and `public double[] B`. The parent gave `global::Nx.Dep.Percentage` and `global::Nx.Dep.Percentage[]`, which are right. The same happens when `dep` doesn't export its `Percentage`. With `export type Percentage = string` in `dep`, `b:Xs` becomes `double[]`. Importing `Percentage` by name beside `X` gives the right type.
   - One file with `type Percentage = { v:float64 }`, not exported, and `export type Bill = { tax:Percentage }` now gives `public double Tax` in C#, and in TypeScript `export type Percentage = number` with `tax: Percentage`. The parent named an undeclared `Percentage`, which at least doesn't compile.
+- **Verification:** Fixed. With `Percentage` a record in `dep`, exported or not, `a:X`, `b:Xs` and an alias of `Xs` have `dep`'s type, and `own:Percentage` beside them is `double`. A `private` one in a peer file hides nothing, so the prelude's `double` is right there. A file's own unexported `Percentage` is no longer `double` or `number` in either language. With `export type Percentage = string` in `dep`, `b:Xs` is `global::Nx.Dep.Percentage[]`, which C# doesn't generate; any other alias name gives the same, from before this change.
 
   The output compiles and has the wrong type, with no warning. The spec says that a module's own type under a prelude name is rendered as its own. The places are `csharp_imported_alias_target_name` (crates/nx-cli/src/typegen/languages/csharp.rs:2147), which asks the importing module what the name means, `imported_alias_target_uses_dependency_namespace` (csharp.rs:2227), and `prelude_declaration` (crates/nx-cli/src/typegen/model.rs:1103), which knows only exported declarations. `Range` has the same flaw from before (`NxRange` for a dependency's own `Range`), but `Percentage` is a likelier name to have, and this is a regression for it.
 - **Recommendation:** Decide by where the name resolves in the module that wrote it. The dependency's namespace has that (`PreparedNamespace`, as `resolve_inherited_type_name` uses it), so an imported alias's target can be marked as the prelude's or not when it is collected. Count unexported declarations as hiding a prelude name. Add tests for a dependency with its own `Percentage`, exported and not.
 - **Fix:** What a name in an imported alias means is now read from the names of the module that wrote it: an alias of the prelude's is replaced by what it stands for, and a record of the prelude's is marked (`CachedAliasTarget`). Each generated module also knows which prelude names something else holds there, exported or not. `Range` had the same two flaws and is fixed with it. Test `an_imported_alias_means_what_its_own_library_says`, and an unexported `Percentage` in `a_library_s_own_percentage_hides_the_prelude_s`.
 
-### 🟡 Fixed - RF21 C# typegen names a type that doesn't exist when the importing library has its own `Percentage`
+### ✅ Verified - RF21 C# typegen names a type that doesn't exist when the importing library has its own `Percentage`
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** The reverse of RF20. Library `dep` has `export type X = Percentage` and `export type Xs = Percentage+`, over the prelude's. Library `app` imports both and declares `export type Percentage = { v:float64 }`. C# for `export type B = { a:X b:Xs }` in `app` is `public global::Nx.Dep.Percentage A` and `global::Nx.Dep.Percentage[] B`, and `dep` generates no such type. `prelude_declaration` returns nothing because `app` hides the name, though `X` was written in `dep`. "Through a dependency's alias of it too" in the `cli-code-generation` requirement asks for `double`.
   An inherited field has the same problem: with `export abstract type Base = { rate:Percentage }` in `dep` and `export type D extends Base = { n:int }` in that `app`, `D_update.Rate` is typed with `app`'s own `Percentage` record in both languages.
 - **Recommendation:** The fix for RF20 covers the alias. For an inherited field, replace a name that resolves to a prelude alias with the alias's target when the module's own name hides it.
 - **Fix:** The alias is covered by RF20. An inherited `Percentage` becomes `float64` where the module has another one. An inherited `Range` can't be replaced that way, so it gives a warning that says what hides it. Also, a dependency's own `Percentage`, reached through an inherited field, no longer takes the plain name from fields that mean the prelude's.
+- **Verification:** Fixed. `X`, `Xs`, an alias of `X`, `Percentage where …` and `<Range T=Percentage/>` from `dep` are `double` and `NxRange<double>`, with and without a `Percentage` in `app`. An inherited `Percentage` becomes `double` and `number` where a declaration or an import hides the name, also for a base in the same library, and an inherited `Range` gives the new warning. The companions of `Range` are not covered (RF30).
 
-### 🟡 Fixed - RF22 A `Percentage` field inherited from another module gives a false warning in typegen
+### ✅ Verified - RF22 A `Percentage` field inherited from another module gives a false warning in typegen
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** One library with `export abstract type Base = { rate:Percentage }` in `a.nx` and `export type B extends Base = { n:int }` in `b.nx`. `nxlang typegen`, in both languages, prints "Update companion 'B_update' inherits field 'rate' typed 'Percentage' from a base declared in another module, and it resolves to a declaration in '@nx/prelude.nx', which belongs to no loaded library; the generated code will not resolve it". The generated code is right: `NxOptional<double> Rate`, and `rate?: Percentage` with the import. There is one warning for each such field, and for a base in a dependency too. `Range` did this before, but an alias of the library's own doesn't, and a shared base with a percentage is ordinary.
 - **Recommendation:** In `resolve_inherited_type_name` (crates/nx-cli/src/typegen/model.rs, about line 1790), accept a name whose origin is the prelude as it is. That fixes `Range` too. Add a test that no warning is given.
 - **Fix:** A name that is the prelude's stays as it is, with no warning. Test `an_inherited_prelude_type_is_generated_without_a_warning`.
+- **Verification:** Fixed. No warning for `Percentage`, `Percentage+`, `<Range T=Percentage/>`, `Range.Update` and `Range.Property` inherited from a dependency, nor for the first two and `<Range T=int/>` from a peer.
 
-### 🟡 Fixed - RF23 The warning's advice is an error at a type with a range
+### ✅ Verified - RF23 The warning's advice is an error at a type with a range
 - **Severity:** Medium
 - **Confidence:** High
 - **Evidence:** With the documented `type Progress = Percentage where in 0.0..=1.0`, `let p: Progress = 20` reports two things at `20`: the warning "`20` is 2000% here; write `2000%`, or `20%` if that is what you mean", and the error that `20.0` is outside the constraint. The first advice, `2000%`, is a `constraint-violation` as well. `-0.5` says only "write `-50%`", which is one too. It is the most likely mistake at the most likely type built on `Percentage`.
 - **Recommendation:** Offer only spellings whose value the constraint accepts: at `Progress`, "`20` is 2000% here; write `20%` if that is what you mean". Where none fits, give the constraint's error alone. The tests try only 0.5 at such a type.
 - **Fix:** The warning offers only percentages that every type expected of the number accepts, and gives way to the constraint's error where there is none.
+- **Verification:** Fixed. At `Progress`, `20` offers only `20%`, `1` offers both, and `-0.5` and `200` have the constraint's error alone. The same at a narrower type built on `Progress`, at `Percentage where >= 1.0`, in a fallback, an argument, a value by position and an implicit case with a constraint.
 
-### 🟡 Fixed - RF24 At a union where another case lists `%`, following the warning changes the case
+### ✅ Verified - RF24 At a union where another case lists `%`, following the warning changes the case
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** With
@@ -242,27 +246,31 @@ Reviewed commit eb4732d alone. Tried with about 200 programs through `validate_w
   `let a: Len = 0.2` is `<Len.part value=0.2 />` and warns "`0.2` is 20% here; write `20%`". `20%` there is `<Len.percent value=20.0 />`, another case with another number, and nothing is reported. `read_value_at_union` (crates/nx-types/src/infer/implicit.rs:441) warns from the field's type without asking what `%` means at the union.
 - **Recommendation:** Where a case other than the implicit one lists `%`, offer the case written out, `<Len.part value=20% />`, or don't warn. `percent_at_union` already finds this for `report_scaling`.
 - **Fix:** The warning offers `<Len.part value=20% />` there.
+- **Verification:** Fixed. The case is written out for a plain value, a list, a property, a negative number, a fallback and an implicit case declared as `part(value: Percentage)`, and what it offers is accepted with the same value. A union without another `%` case still offers `20%`.
 
-### 🟡 Fixed - RF25 A default inside a calculation escapes: `price * (1 - (discount ?? 20))`
+### ✅ Verified - RF25 A default inside a calculation escapes: `price * (1 - (discount ?? 20))`
 - **Severity:** Low
 - **Confidence:** High for the behavior; Medium that it should warn
 - **Evidence:** With `discount?: Percentage` left out and a price of 100, this is -1900, and nothing is reported. `(discount ?? 20) > 10%` is silent too. The spec leaves out "a number in arithmetic or in a comparison", but this 20 is the value that stands in for `discount`, not an operand. The types page says exactly that for the same expression: "a default takes the units of the value it stands in for", so `20%` there is 0.2. It also says that only 0 needs no `%`. `let d: Percentage = {discount ?? 20}` does warn.
 - **Recommendation:** Warn of a number on the right of `??` whose left side is a `Percentage`, wherever it stands. If not, say so in the requirement and on the page.
 - **Fix:** It warns: the right side of a `??` with a `Percentage` on its left counts wherever the result goes. The requirement and the design say so.
+- **Verification:** Fixed for a calculation and a comparison: it warns once in products, sums, `x ?? y ?? 20`, `p?.at ?? 20`, and in the branches of `if` and match on the right. The warning also comes where the `??` is itself the value of another type, and its advice is wrong there (RF29).
 
-### 🟡 Fixed - RF26 The warning misquotes whole numbers past 2^53, and what it offers can be an error
+### ✅ Verified - RF26 The warning misquotes whole numbers past 2^53, and what it offers can be an error
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** `unsuffixed_numbers_in` (crates/nx-types/src/infer/units.rs) turns an integer into an `f64` before it is printed. `let p: Percentage = 9223372036854775807` says "`9223372036854776000` is 922337203685477600000% here; write `922337203685477600000%`". That is not the number written, and writing the advice is a `float-literal-not-exact` error. `9007199254740993` is quoted as `9007199254740992`. Both also have the right error, that the number isn't exact in a `float64`, so the warning only adds a wrong text. Other odd numbers read well: 0.07, 33.3, 1.0e300, -0.
 - **Recommendation:** Build the `Decimal` from the integer itself, and don't warn when the number is already an error.
 - **Fix:** The number is read from the integer itself, and one that a `float64` can't hold gets no warning.
+- **Verification:** Fixed. 9007199254740992 is quoted as written, and 9007199254740993, its negative and 9223372036854775807 have only their own error. One corner is left, not worth a change: `1.0e23` offers a percentage that is a `float-literal-not-exact` error.
 
-### 🟡 Fixed - RF27 The types page calls `done / all` a fraction, and for its own `int`s it is 0
+### ✅ Verified - RF27 The types page calls `done / all` a fraction, and for its own `int`s it is 0
 - **Severity:** Low
 - **Confidence:** High
 - **Evidence:** sites/website/src/content/docs/reference/syntax/types.md:565 says "A calculated value such as `done / all` gets no warning, so it has to be a fraction already", below an example where `done` and `all` are `int`. `let used(done: int, all: int): Percentage = { done / all }` compiles with nothing reported, and `used(1, 4)` is 0.0, since `/` on whole numbers drops the rest. The example itself is right: it writes `1.0 * done / all`, without saying why.
 - **Recommendation:** Name the example's expression in the sentence, and say that `done / all` alone would be 0 for whole numbers.
 - **Fix:** The sentence names `1.0 * done / all` and says what `done / all` alone would give.
+- **Verification:** Fixed. The sentence names `1.0 * done / all`, and what it says of `done / all` is right.
 
 ## Questions
 - RF25: is a default in a calculation meant to be left out of the warning? **Answer:** No, it warns now.
@@ -273,3 +281,55 @@ Reviewed commit eb4732d alone. Tried with about 200 programs through `validate_w
 - Leaving the prelude's version at 1 is safe as far as tried. Images refer to prelude declarations by name, and none refers to `Percentage`, with or without debug data, in exports, unions, function types or a visualizer of `Percentage`. Images from this commit and its parent ran with the same results on both commits' TypeScript runtimes, with the built-in prelude and with the one emitted beside them. The Rust runtime of the parent wasn't tried. In the corpus's readable images only the prelude's fingerprint changed.
 - Generated JavaScript and TypeScript ran and type-checked, apart from an older mismatch about function values. Hover and completion are right, and the pages' examples do what they say, except RF27.
 - The open points are mostly in C# typegen, where the prelude's alias is found by name (RF20, RF21, RF22), and in the advice of the warning (RF23, RF24).
+
+## New Findings Discovered During 2026-12-28 07:48 Verification
+RF20 to RF27, and the merge of main with records and cases constructed by position (86d30db).
+
+### 🟡 Fixed - RF28 A value by position in a `%` case is read as a plain number: `percent({part * 100%})` is 1
+- **Severity:** High
+- **Confidence:** High
+- **Evidence:** With `type W = | implicit px(value: float64) units { px } | percent(value: float64) units { % }` and `part` 0.5:
+  - `let w: W = percent({part * 100%})` is `<W.percent value=0.5 />`, half a percent, with nothing reported. So are `{W.percent(part * 100%)}` and `w == percent(part * 100%)`. `<W.percent value={part * 100%} />` is the error that the requirement "Suffixes work beside operators" asks for.
+  - `percent(50%)` says "for the number 0.5, write `0.5`; if its values are percentages, use the type `Percentage`". `percent(0.5)` is half a percent. The element form says to write `50`. `percent(100% - 20%)` offers `1` and `0.2`, as in RF1.
+
+  It comes from the merge. `percent_case_values` is filled for an element's properties (crates/nx-types/src/infer.rs:5908) and a case's defaults (infer.rs:9046), but not in `construct_case` and `construct` (crates/nx-types/src/infer/positional.rs), which came from main.
+- **Recommendation:** In `construct_case`, record each argument in `percent_case_values` when the case lists `%`, before the arguments are checked. Repeat the tests for the number of a percentage case with the case written by position.
+- **Fix:** A case constructed by position marks its values as its element does, so both forms give the same errors and the same advice. Test `a_case_by_position_reads_a_percentage_as_its_element_does`.
+
+### 🟡 Fixed - RF29 Where a fallback is itself the value of another type, the warning's advice is an error or another number
+- **Severity:** Medium
+- **Confidence:** High
+- **Evidence:** All with `x?: Percentage`. Each warns of `20` and says to write `2000%` or `20%`. There the suffix is read by the type of the place, as design decision 2 says, and not by `x`:
+  - `let a(x?: Percentage): float64 = { x ?? 20 }`: `20%` is an error, `float64` has no unit `%`. The same at `float64 where in 0.0..=1.0`, at a type with `units { px }`, and in `let b(x?: Percentage) = { x ?? 20 }`, where nothing says what `%` means.
+  - At `type Channel = float64 units { %=2.55 }`, `x ?? 20%` is 51, with nothing reported.
+  - At the `W` of RF28, `x ?? 20` is `<W.px value=20 />` and `x ?? 20%` is `<W.percent value=20 />`, with nothing reported.
+  - In `"a" + (x ?? 20)`, `20%` is an error.
+
+  This is new with the fix for RF25, which warns for every `??` with a `Percentage` on its left. The requirement says that the warning offers only what is accepted there, and design decision 6 that it means the same.
+- **Recommendation:** Warn of a fallback only where its suffix would be read as hundredths: in arithmetic, in a comparison, and at a type that expects or lists `%=0.01`. Or read the right side of `??` by its left side everywhere, which also makes `20%` work at a `float64` result; that changes the rule in `unit-literals`. Say the same in the requirement, whose last bullet covers every `??` now.
+- **Fix:** The warning covers a fallback only as an operand of arithmetic or a comparison, and only where `%` is a hundredth there. Where the `??` is itself a value, the type expected of it decides, so there is none at `float64`, `Channel`, `W` or a place that expects nothing. The requirement and the design say so.
+
+### 🟡 Fixed - RF30 An inherited `Range.Property` or `Range.Update` silently becomes another `Range`'s companion
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** Library `dep` has `export abstract type Base = { u:<Range.Update T=int/> p:Range.Property }`, over the prelude's `Range`. Library `app` has `export type Range = { lo:int }` and `export type D extends Base = { n:int }`. `D_update` is typed with `app`'s own companions, in C# `NxOptional<Range_property> P` and `NxOptional<Range_update<long>> U`, with no warning. `Range_property` there is `"lo"`, and `Range_update` takes no type argument. `resolve_inherited_type_name` compares the name `Range.Property` with `hidden_prelude_names` and the declared names, and neither holds it, since they hold `Range` and `Range_property`. Before the fix, `Range.Property` had the old warning. `Range.Update` never had one, as `resolve_inherited_field_types` skips it.
+  The reverse is silent too: with a generic `Range` of its own in `dep` and none in `app`, an inherited `<Range.Update T=int/>` is `NxRange_update<long>`, the prelude's.
+- **Recommendation:** Look up a companion's target (`Range`) in the hidden names, and give the warning for a built-in type that is hidden. For the reverse, don't let the companion rewrite take the prelude's when the name was `dep`'s.
+- **Fix:** Both directions give a warning: a companion of the built-in `Range` where another one hides it, and a companion of the dependency's own `Range` where the name means the built-in one. Generating the dependency's companion for an inherited field isn't supported for any type yet, so the warning says that the generated type is wrong.
+
+### 🟡 Fixed - RF31 An undefined function in a comparison or a sum brings errors about the percentages beside it
+- **Severity:** Low
+- **Confidence:** High
+- **Evidence:** `{nope(1) == 20%}` reports the undefined `nope`, and "Nothing here says what `%` means in `20%`". `{nope(1) > 20%}` does the same, `{(nope(1) ?? 20%) > 10%}` has two such errors, and `{n - nope(1) - 20%}` says that `float64` lists no `%`. `{nope == 20%}` reports only the name. This is RF17 again, for a call. Since the merge a call of an unknown name stays pending, and `has_unknown_operand` (crates/nx-types/src/infer/units.rs) counts only a pending `Ident`.
+- **Recommendation:** Count a pending `Call` there too, where it can't become a construction or a case.
+- **Fix:** A call that nothing gives a type counts as an unknown operand, as an undefined name does. Test `an_undefined_function_silences_the_percentages_beside_it`.
+
+### 🟡 Fixed - RF32 A fallback for a record isn't read by it in `(p ?? (10, 20)) == (10, 20)`
+- **Severity:** Low
+- **Confidence:** Medium
+- **Evidence:** With `p?: Point` and `type Point = (x: float64, y: float64)`, both pairs of values are errors, "Nothing here says what the values in `(10, 20)` are". `{p == (10, 20)}` and `{(p ?? Point(10, 20)) == (10, 20)}` work. For a union, `(w ?? percent(20)) == percent(20)` works by the rule RF16 added, which looks for a union or a range among the values and not for a record declared with `( )`. The `positional-records` requirement says that a place gives values in parentheses their type through every form by which it gives one to a suffixed literal. The error is clear and its advice works. main alone behaves the same.
+- **Recommendation:** Accept such a record in `has_cases_or_bounds` (`operand_site` in crates/nx-types/src/infer/units.rs), with `positional_site`.
+- **Fix:** A record declared with `( )` among the values gives both sides their type, as a union does.
+
+### Checked in the merge
+The four files that both sides changed kept both changes. `GradientStop` by position takes `50%` and `0.5`, and refuses `150%` as before. A `Percentage` in a record or case by position warns once at the right number, in arguments, lists, ranges, branches, `==`, `??`, `with`, state and defaults, across files too. Generated JavaScript for constructions with `%` gives the same values as `nxlang run`. No tests were run for this verification: a full run was in progress.

@@ -18,8 +18,8 @@ generated types rather than the prelude's. Resolution SHALL be per module: a dec
 generating library hides a prelude name in every one of its modules, because a same-library peer is
 visible without an import, while an `import` hides it only in the module that wrote it. A prelude name in
 a field that an update companion inherits from another module SHALL be the prelude's without a warning. Where
-the generating module hides the name, an alias SHALL be rendered as the type it stands for, and a record
-SHALL be a warning that says so.
+the generating module hides the name, an alias SHALL be rendered as the type it stands for, and a record or
+one of its companions SHALL be a warning that says so.
 
 #### Scenario: C# maps a range to the SDK type
 - **WHEN** NX source declares `export type Slider = { range:<Range T=float64/> marks?:<Range T=int/>+ }`

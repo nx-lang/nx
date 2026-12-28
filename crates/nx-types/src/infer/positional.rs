@@ -640,6 +640,11 @@ impl InferenceContext<'_> {
             shown,
             fields,
         };
+        if let Some(percent) = Self::percent_of_case(case) {
+            for arg in args {
+                self.percent_case_values.insert(*arg, percent.clone());
+            }
+        }
         self.construct(expr, positional, args, span, true)
     }
 

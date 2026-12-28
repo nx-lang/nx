@@ -1582,7 +1582,6 @@ impl<'a> InferenceContext<'a> {
                 span,
             );
         }
-        self.note_missing_percent_in_fallback(right, &left_ty);
         self.join_coalesce(left, right)
     }
 

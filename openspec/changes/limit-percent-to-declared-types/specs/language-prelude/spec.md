@@ -15,7 +15,7 @@ The warning SHALL cover:
 - every site that expects the type, through the forms by which a site's type reaches a literal, a negated number included;
 - a type built on `Percentage`, in whatever module, unless it declares `units` of its own;
 - the implicit case of a union whose field has such a type;
-- the right side of a `??` whose left side has such a type, also where the result goes into arithmetic or a comparison.
+- the right side of a `??` whose left side has such a type, as an operand of arithmetic or of a comparison where a number with `%` would be read as hundredths.
 
 It SHALL NOT cover any other number in arithmetic or in a comparison, a value read by name, a number that is
 an error because a `float64` can't hold it, or any other type that lists `%`.
@@ -53,6 +53,7 @@ an error because a `float64` can't hold it, or any other type that lists `%`.
 #### Scenario: A fallback in a calculation
 - **WHEN** a file writes `{price * (1 - (discount ?? 20))}` with `discount` an optional `Percentage`
 - **THEN** `20` SHALL be a warning
+- **AND** `{discount ?? 20}` at a `float64` site, or at a type with `units { %=2.55 }`, SHALL be none, as `20%` would be an error or 51 there
 
 #### Scenario: A calculated value
 - **WHEN** a file writes `{used / 40}` or `{1 - rate}` at a `Percentage` site, or `{rate >= 1}` with `rate` a `Percentage`

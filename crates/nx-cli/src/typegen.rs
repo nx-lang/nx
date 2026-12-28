@@ -829,16 +829,28 @@ mod tests {
             assert!(typescript.contains("rate?: number"), "{typescript}");
         }
 
-        let dep = "export abstract type Base = { span:<Range T=int/> }\n";
         let own = "export type Range = { lo:int }\n";
-        let (_, _, warnings) = generate_over_a_dependency(dep, &format!("{app}{own}"));
-        assert!(
-            warnings
-                .iter()
-                .all(|warning| warning.contains("it is the built-in 'Range', which another"))
-                && !warnings.is_empty(),
-            "{warnings:?}"
-        );
+        let generic = "export type Range = { T:type lo:T }\n";
+        let base = |ty: &str| format!("export abstract type Base = {{ span:{ty} }}\n");
+        let hidden = "it is the built-in 'Range', which another";
+        let other = "its 'Range' is not the built-in one";
+        for (dep, app, expected) in [
+            (base("<Range T=int/>"), format!("{app}{own}"), hidden),
+            (base("<Range.Update T=int/>"), format!("{app}{own}"), hidden),
+            (base("Range.Property"), format!("{app}{own}"), hidden),
+            (
+                format!("{generic}{}", base("<Range.Update T=int/>")),
+                app.to_string(),
+                other,
+            ),
+        ] {
+            let (_, _, warnings) = generate_over_a_dependency(&dep, &app);
+            assert_eq!(warnings.len(), 2, "{dep}{app}: {warnings:?}");
+            assert!(
+                warnings.iter().all(|warning| warning.contains(expected)),
+                "{warnings:?}"
+            );
+        }
     }
 
     /// A field inherited from a library with its own `Percentage` doesn't take over the name from

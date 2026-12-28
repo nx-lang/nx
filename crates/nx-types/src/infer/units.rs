@@ -277,12 +277,42 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// Like [`Self::note_missing_percent`], for the right side of a `??` whose left side has the
-    /// type `left`. It stands in for that value, also where the result goes into a calculation.
-    pub(super) fn note_missing_percent_in_fallback(&mut self, right: ExprId, left: &Type) {
-        if left.item().units().expects_percent() {
-            // The left side's constraint is not the fallback's.
-            self.note_unsuffixed_numbers(right, None, None);
+    /// Like [`Self::note_missing_percent`], for the fallbacks in `operand`, which is written in a
+    /// calculation or a comparison and reads its suffixes at `site`: the 20 of
+    /// `price * (1 - (discount ?? 20))` stands in for a percentage.
+    ///
+    /// <para>Elsewhere the type expected of the value decides what `20%` would be.</para>
+    fn note_missing_percent_in_fallbacks(&mut self, operand: ExprId, site: &UnitSite) {
+        let UnitSite::Type(ty) = site else {
+            return;
+        };
+        let units = ty.units();
+        let percent = units.get("%").map(|unit| &unit.factor);
+        if percent != Some(&Decimal::percent()) {
+            return;
+        }
+        if let Some((op, lhs, rhs, _)) = self.additive_parts(operand) {
+            for (part, other) in [(lhs, rhs), (rhs, lhs)] {
+                // A `+` beside a string makes text, where no suffix has a meaning.
+                if op != BinOp::Add || self.recorded_type(other) != Type::string() {
+                    self.note_missing_percent_in_fallbacks(part, site);
+                }
+            }
+            return;
+        }
+        match self.expr(operand) {
+            ast::Expr::BinaryOp { .. } | ast::Expr::Range { .. } => return,
+            ast::Expr::Coalesce { left, right, .. } => {
+                let (left, right) = (*left, *right);
+                if (self.recorded_type(left).item().units()).expects_percent() {
+                    // The left side's constraint is not the fallback's.
+                    self.note_unsuffixed_numbers(right, None, None);
+                }
+            }
+            _ => {}
+        }
+        for part in self.valued_parts(operand) {
+            self.note_missing_percent_in_fallbacks(part, site);
         }
     }
 
@@ -577,11 +607,15 @@ impl InferenceContext<'_> {
     ) -> Type {
         if matches!(op, BinOp::Add | BinOp::Sub) {
             let ty = self.infer_additive(expr);
-            return match self.chain_units(expr) {
-                Some(units) if ty == Type::PendingUnits => {
-                    self.resolve_additive(expr, &UnitSite::Type(units))
-                }
-                _ => ty,
+            let Some(units) = self.chain_units(expr) else {
+                return ty;
+            };
+            let site = UnitSite::Type(units);
+            self.note_missing_percent_in_fallbacks(expr, &site);
+            return if ty == Type::PendingUnits {
+                self.resolve_additive(expr, &site)
+            } else {
+                ty
             };
         }
 
@@ -601,6 +635,8 @@ impl InferenceContext<'_> {
         }
         let lhs_site = self.operand_site(op, lhs, rhs);
         let rhs_site = self.operand_site(op, rhs, lhs);
+        self.note_missing_percent_in_fallbacks(lhs, &lhs_site);
+        self.note_missing_percent_in_fallbacks(rhs, &rhs_site);
         let lhs_ty = self.resolve_units_of(lhs, lhs_ty, &lhs_site);
         let rhs_ty = self.resolve_units_of(rhs, rhs_ty, &rhs_site);
         self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span)
@@ -652,6 +688,7 @@ impl InferenceContext<'_> {
         if pending && is_equality {
             let has_cases_or_bounds = |_, ty: &Type| {
                 matches!(ty, Type::Union(_) | Type::UnionCase(_))
+                    || self.positional_site(ty)
                     || self.prelude_range_argument(ty).is_some()
             };
             let value = self
@@ -704,11 +741,15 @@ impl InferenceContext<'_> {
     }
 
     /// Whether `expr` holds an operand of unknown type, which may declare units: one already
-    /// reported, or a name that no value has.
+    /// reported, or a name that no value or function has.
     fn has_unknown_operand(&self, expr: ExprId) -> bool {
         let is_unknown = |operand, ty: &Type| {
             ty.is_error()
-                || (*ty == Type::PendingUnits && matches!(self.expr(operand), ast::Expr::Ident(_)))
+                || (*ty == Type::PendingUnits
+                    && matches!(
+                        self.expr(operand),
+                        ast::Expr::Ident(_) | ast::Expr::Call { .. }
+                    ))
         };
         self.first_operand(expr, &is_unknown).is_some()
     }

@@ -135,7 +135,8 @@ Where a site's type gives `%` another meaning, a percentage SHALL NOT be read as
 arithmetic written there, through those forms and nested operators, each such percentage, whether it scales
 or is added to a fraction, SHALL be an error
 that says how to write the number. Such a type is a union with a case that lists `%`, a numeric type that
-lists `%` with a factor other than 0.01, or the type of the field of a case that lists `%`. A case that
+lists `%` with a factor other than 0.01, or the type of the field of a case that lists `%`, whether the case
+is written as an element or by position. A case that
 lists `%=0.01` gives it no other meaning at its field, nor at its union when it is the implicit case. An
 argument of a call and a value read by name SHALL be judged at their own sites only.
 
@@ -147,9 +148,10 @@ not it holds a suffixed literal; a product, a remainder and a range don't count.
 which for equality MAY be a union or a range; where that is a number without units, it SHALL take the units of
 the first value in the other side's sum or form that has any. Between numbers, a side that is itself such a
 form SHALL be read by its own value first. Where both sides of an equality hold suffixed literals and no
-number among their values has units, a union or a range among those values SHALL give both sides their type; two ranges that are both written there, as in
-`{(0%..half) == (0%..half)}`, have none and SHALL be errors. An operand of unknown type SHALL be reported
-alone, with no error about a suffix beside it. A type's units SHALL apply there as at a site: a suffix that they do not
+number among their values has units, a union, a range or a record declared with `( )` among those values SHALL
+give both sides their type; two ranges that are both written there, as in
+`{(0%..half) == (0%..half)}`, have none and SHALL be errors. An operand of unknown type, a call of an
+undefined function included, SHALL be reported alone, with no error about a suffix beside it. A type's units SHALL apply there as at a site: a suffix that they do not
 list is an error, `%` included, and where there are no units at all every suffix is an error.
 
 Beside a string in `+`, a suffixed literal SHALL be an error that suggests writing it in the text.

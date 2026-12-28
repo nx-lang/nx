@@ -1248,6 +1248,20 @@ const DERIVED_NAME_SUFFIXES: [&str; 5] = [
     nx_hir::PROPERTY_UNION_SUFFIX,
 ];
 
+/// The warning for an inherited field whose type the generating module can't name, for `reason`.
+fn inherited_type_warning(companion: &str, field: &str, ty: &str, reason: &str) -> String {
+    format!(
+        "Update companion '{companion}' inherits field '{field}' typed '{ty}' from a base declared in another module, and {reason}"
+    )
+}
+
+/// Why an inherited type of the prelude's can't be named where the module has another `name`.
+fn hidden_prelude_type_reason(name: &str) -> String {
+    format!(
+        "it is the built-in '{name}', which another '{name}' hides here; rename that one so the generated code can reference both"
+    )
+}
+
 /// The prelude's names that reach a declaration of another module in `artifact`'s: its own, a
 /// peer's, or an import.
 fn hidden_prelude_names(artifact: &ModuleArtifact) -> BTreeSet<String> {
@@ -1816,6 +1830,20 @@ impl ImportedTypeCollector {
                     let names = type_ref_name_strings(&field.ty).collect::<BTreeSet<_>>();
                     let mut renames = FxHashMap::default();
                     for name in names {
+                        if let Some(reason) = self.other_prelude_companion(
+                            declaring_module,
+                            &name,
+                            &declared_names,
+                            hidden_prelude_names,
+                        ) {
+                            warnings.push(inherited_type_warning(
+                                &companion_name,
+                                field.name.as_str(),
+                                &name,
+                                &reason,
+                            ));
+                            continue;
+                        }
                         // An unresolved `X.Update` is reported by the companion rewrite instead.
                         if is_primitive_type_name(&name)
                             || nx_hir::is_update_record_name(&name)
@@ -1835,9 +1863,11 @@ impl ImportedTypeCollector {
                                     renames.insert(name, resolved);
                                 }
                             }
-                            Err(reason) => warnings.push(format!(
-                                "Update companion '{}' inherits field '{}' typed '{}' from a base declared in another module, and {}",
-                                companion_name, field.name, name, reason
+                            Err(reason) => warnings.push(inherited_type_warning(
+                                &companion_name,
+                                field.name.as_str(),
+                                &name,
+                                &reason,
                             )),
                         }
                     }
@@ -1848,6 +1878,30 @@ impl ImportedTypeCollector {
                     }
                 }
             }
+        }
+    }
+
+    /// Why `name`, a companion such as `Range.Update` written in `declaring_module`, would reach
+    /// another type's companion here: the prelude's name means the prelude's type in only one of
+    /// the two modules. `None` when it means the same in both.
+    fn other_prelude_companion(
+        &self,
+        declaring_module: &str,
+        name: &str,
+        declared_names: &FxHashSet<String>,
+        hidden_prelude_names: &BTreeSet<String>,
+    ) -> Option<String> {
+        let (target, _) = name.split_once('.')?;
+        ExportedTypeGraph::declaration_in_prelude(target)?;
+        let (_, library) = self.library_for_module(declaring_module)?;
+        let there = reaches_prelude(library.namespaces.get(declaring_module)?, target);
+        let here = !declared_names.contains(target) && !hidden_prelude_names.contains(target);
+        match (there, here) {
+            (true, false) => Some(hidden_prelude_type_reason(target)),
+            (false, true) => Some(format!(
+                "its '{target}' is not the built-in one, which the name means here; the generated code will use the wrong type for it"
+            )),
+            _ => None,
         }
     }
 
@@ -1890,11 +1944,7 @@ impl ImportedTypeCollector {
             }
             return ExportedTypeGraph::prelude_alias_target(name)
                 .map(|target| target.as_str().to_string())
-                .ok_or_else(|| {
-                    format!(
-                        "it is the built-in '{name}', which another '{name}' hides here; rename that one so the generated code can reference both"
-                    )
-                });
+                .ok_or_else(|| hidden_prelude_type_reason(name));
         }
         let (origin_root, origin_library) = self
             .library_for_module(origin.module_identity())

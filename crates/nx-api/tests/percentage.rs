@@ -209,6 +209,42 @@ fn a_construction_by_position_takes_percentages_as_its_fields_do() {
     }
 }
 
+/// The number of a case that lists `%` is a percentage already, by position as in an element.
+#[test]
+fn a_case_by_position_reads_a_percentage_as_its_element_does() {
+    let types = "type W = implicit px(value: float64) | percent(value: float64) units { % }\n";
+    let written = |value: &str| {
+        let found = diagnostics(&format!(
+            "{types}let part: Percentage = 50%\nlet w: W = {value}"
+        ));
+        assert_eq!(found.len(), 1, "`{value}`: {found:#?}");
+        (found[0].code.clone(), found[0].message.clone())
+    };
+    for value in ["50%", "{part * 100%}"] {
+        let (inner, element) = (
+            value.trim_matches(['{', '}']),
+            written(&format!("<W.percent value={value} />")),
+        );
+        assert_eq!(written(&format!("{{percent({inner})}}")), element);
+        assert_eq!(written(&format!("{{W.percent({inner})}}")), element);
+    }
+}
+
+/// An undefined function beside a percentage is the one error.
+#[test]
+fn an_undefined_function_silences_the_percentages_beside_it() {
+    for value in [
+        "nope(1) == 20%",
+        "nope(1) > 20%",
+        "nope(1) + 20%",
+        "(nope(1) ?? 20%) > 10%",
+    ] {
+        let found = diagnostics(&format!("let x = {{{value}}}"));
+        assert_eq!(found.len(), 1, "`{value}`: {found:#?}");
+        assert!(found[0].message.contains("nope"), "{found:#?}");
+    }
+}
+
 /// What the warning says to write is accepted there. Where nothing would be, the constraint's own
 /// error is enough.
 #[test]
@@ -277,8 +313,26 @@ fn a_fallback_for_a_percentage_warns_in_a_calculation() {
         "let cut(price: float64, by?: Percentage) = { price * (1 - (by ?? 20)) }",
         "let big(by?: Percentage) = { (by ?? 20) > 10% }",
         "type Rate = Percentage where in 0.0..=1.0\nlet f(by?: Rate) = { 1 - (by ?? 20) }",
+        "let f(p: float64, b: boolean, by?: Percentage) = { p * (if b { by ?? 20 } else { 1 }) }",
     ] {
         assert_eq!(warned(source), ["20"], "`{source}`");
+        // What it says to write is accepted there.
+        assert!(
+            warned(&source.replace("20", "20%")).is_empty(),
+            "`{source}`"
+        );
+    }
+    // Where the fallback is a value of another type, `20%` would be an error or another number.
+    for source in [
+        "let f(by?: Percentage): float64 = { by ?? 20 }",
+        "let f(by?: Percentage) = { by ?? 20 }",
+        "let f(by?: Percentage) = { \"off: \" + (by ?? 20) }",
+        "type Px = float64 units { px }\nlet f(by?: Percentage): Px = { by ?? 20 }",
+        "type Channel = float64 units { %=2.55 }\nlet f(by?: Percentage): Channel = { by ?? 20 }",
+        "type Channel = float64 units { %=2.55 }\n\
+         let f(c: Channel, by?: Percentage) = { c + (by ?? 20) }",
+    ] {
+        assert!(warned(source).is_empty(), "`{source}`");
     }
     for source in [
         "let cut(price: float64, by?: Percentage) = { price * (1 - (by ?? 20%)) }",
