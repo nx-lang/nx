@@ -5880,7 +5880,7 @@ impl<'a> InferenceContext<'a> {
         };
         let property_paths = self.property_paths_for_entries(element.property_entries());
         self.report_duplicate_property_paths(&property_paths, &element.tag);
-        if let Some(percent) = Self::percent_of_case(&case) {
+        if let Some(percent) = Self::percent_of_case(case) {
             let written = property_paths.iter().flat_map(PropertyPath::written);
             let values = written.map(|property| property.value);
             for value in values.chain(element.content.iter().copied()) {

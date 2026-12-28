@@ -51,8 +51,8 @@ CSS both decide per place whether a percentage is allowed.
 A numeric type without `%` in its `units` reports it, whether or not it has other units. A place with no
 type, or typed `object`, reports it as it does `px`. The message says what to do at that place:
 
-> `x` takes no percentage, because its type `float64` lists no `%`. For 0.5, write `0.5`. If its values are
-> fractions, give it a type that says so: `type Fraction = float64 units { %=0.01 }`.
+> `float64` has no unit `%`, so it does not take `50%`; for the number 0.5, write `0.5`; if its values are
+> fractions, name a type that says so, as in `type Fraction = float64 units { %=0.01 }`
 
 The clause is offered as a whole alias, because `units` can't be written on a field's type. Inside a case that
 lists `%`, as in `<Length.percent value=50% />`, the message offers `50` instead, since `0.5` would be half a
@@ -69,7 +69,8 @@ error, as `{price + 10%}` is. There a reader may expect 10% more of `price`, as 
 would add 0.1.
 
 A default stands in for a value, so `discount ?? 20%` in a calculation is read by the type of `discount`,
-as `if` and match are by a value in another branch. With no such type in it, `price * (n ?? 20%)` scales.
+as `if` and match are by a value in another branch. With no such type in it, `price * (n ?? 20%)` scales. On its own,
+`let d = {discount ?? 20%}`, it is read by the type of the place, as any suffix is.
 
 Comparisons follow the same rule as sums. `{width > 50%}` is as unclear as `width=50%`, and the checker can't
 tell it from `{done / total > 50%}`, where the meaning is plain. The second has to be written `> 0.5`.

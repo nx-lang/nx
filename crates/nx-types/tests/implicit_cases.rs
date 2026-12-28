@@ -210,7 +210,7 @@ fn a_suffix_no_case_lists_is_read_at_the_implicit_field() {
             &format!("let x: Length = {{{sum}}}"),
             "unknown-unit",
             "50%",
-            &["cannot be part of a sum", "`Length`"],
+            &["cannot be part of a calculation", "`Length`"],
         );
     }
     // Neither can a product be told from a percentage where a case lists `%`.

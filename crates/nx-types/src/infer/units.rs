@@ -29,7 +29,11 @@ pub(super) enum UnitSite {
     Text,
     /// An operand of a sum written where `union` is expected, whose implicit case holds the sum in
     /// a field of type `field_ty`, which declares no units.
-    Summand { union: String, field_ty: Type },
+    /// `None` when the union has no implicit case, so that it can't hold the sum.
+    Summand {
+        union: String,
+        field_ty: Option<Type>,
+    },
 }
 
 /// What a suffixed literal resolved to, for the rewrite after checking and for editors.
@@ -416,25 +420,14 @@ impl InferenceContext<'_> {
             };
         }
 
-        let lhs_ty = self.infer_operand(lhs);
-        let rhs_ty = self.infer_operand(rhs);
-        let lhs_site = Self::operand_site(op, &rhs_ty);
-        let rhs_site = Self::operand_site(op, &lhs_ty);
+        let lhs_ty = self.infer_for_site(lhs);
+        let rhs_ty = self.infer_for_site(rhs);
+        let (lhs_units, rhs_units) = (self.chain_units(lhs), self.chain_units(rhs));
+        let lhs_site = Self::operand_site(op, lhs_units.as_ref(), &rhs_ty, rhs_units.as_ref());
+        let rhs_site = Self::operand_site(op, rhs_units.as_ref(), &lhs_ty, lhs_units.as_ref());
         let lhs_ty = self.resolve_units_of(lhs, lhs_ty, &lhs_site);
         let rhs_ty = self.resolve_units_of(rhs, rhs_ty, &rhs_site);
         self.type_binop(expr, op, (lhs, lhs_ty), (rhs, rhs_ty), span)
-    }
-
-    /// Infers an operand of an operator other than `+` and `-`. A form with a value whose type
-    /// declares units, as in `discount ?? 20%`, reads its suffixes by that type.
-    fn infer_operand(&mut self, expr: ExprId) -> Type {
-        let ty = self.infer_for_site(expr);
-        match self.chain_units(expr) {
-            Some(units) if ty == Type::PendingUnits => {
-                self.resolve_units(expr, &UnitSite::Type(units))
-            }
-            _ => ty,
-        }
     }
 
     fn resolve_units_of(&mut self, expr: ExprId, ty: Type, site: &UnitSite) -> Type {
@@ -445,16 +438,28 @@ impl InferenceContext<'_> {
         }
     }
 
-    /// What the operand of `op` beside one of type `other` reads its suffix by.
-    fn operand_site(op: BinOp, other: &Type) -> UnitSite {
+    /// What an operand of `op` beside one of type `other` reads its suffixes by. `own` and
+    /// `others` are the types with units that [`Self::chain_units`] finds in each.
+    ///
+    /// <para>A form with such a value in it, as `discount ?? 20%`, reads them by that type. In a
+    /// comparison only a number does: beside a union or a range, the other operand decides.</para>
+    fn operand_site(
+        op: BinOp,
+        own: Option<&Type>,
+        other: &Type,
+        others: Option<&Type>,
+    ) -> UnitSite {
         let item = other.item();
-        match op {
-            BinOp::Mul | BinOp::Div => UnitSite::Scaling(op),
+        let scales = matches!(op, BinOp::Mul | BinOp::Div);
+        let is_number = item.numeric_item().is_some() || *other == Type::PendingUnits;
+        match (op, own, others) {
+            (_, Some(units), _) if scales || is_number => UnitSite::Type(units.clone()),
+            _ if scales => UnitSite::Scaling(op),
+            (BinOp::And | BinOp::Or, ..) => UnitSite::Untyped,
+            (_, _, Some(units)) => UnitSite::Type(units.clone()),
             _ if *other == Type::PendingUnits => UnitSite::Untyped,
-            BinOp::And | BinOp::Or => UnitSite::Untyped,
             _ if item.is_error() => UnitSite::Type(Type::Error),
-            _ if !item.units().is_empty() => UnitSite::Type(item.clone()),
-            BinOp::Eq | BinOp::Ne if item.numeric_item().is_none() => Self::unit_site(item),
+            (BinOp::Eq | BinOp::Ne, ..) if !is_number => Self::unit_site(item),
             _ => UnitSite::Beside(item.clone()),
         }
     }
@@ -472,20 +477,24 @@ impl InferenceContext<'_> {
     }
 
     /// The type of the first operand of a `+` and `-` chain, from the left, that `wanted` accepts.
-    /// A form with a suffixed literal in it, as `discount ?? 20%`, is searched for its values.
-    fn first_operand(&self, expr: ExprId, wanted: &dyn Fn(&Type) -> bool) -> Option<Type> {
+    /// A form with a suffixed literal in it, as `discount ?? 20%`, is searched for its values. A
+    /// range is not: its bounds have a type of their own.
+    fn first_operand(&self, expr: ExprId, wanted: &dyn Fn(ExprId, &Type) -> bool) -> Option<Type> {
         let ty = self.env.get_expr_type(expr)?;
         if self.additive_parts(expr).is_some() || *ty == Type::PendingUnits {
-            let parts = self.valued_parts(expr);
+            let parts = match self.expr(expr) {
+                ast::Expr::Range { .. } => Vec::new(),
+                _ => self.valued_parts(expr),
+            };
             return parts
                 .into_iter()
                 .find_map(|part| self.first_operand(part, wanted));
         }
-        wanted(ty.item()).then(|| ty.item().clone())
+        wanted(expr, ty.item()).then(|| ty.item().clone())
     }
 
     fn chain_units(&self, expr: ExprId) -> Option<Type> {
-        self.first_operand(expr, &|ty| !ty.units().is_empty())
+        self.first_operand(expr, &|_, ty| !ty.units().is_empty())
     }
 
     /// What the literals of a chain whose operands declare no units read their suffixes by, when
@@ -494,16 +503,30 @@ impl InferenceContext<'_> {
         match site {
             UnitSite::Type(ty) if ty.is_error() || !ty.units().is_empty() => site.clone(),
             // An operand of unknown type may declare units, so its chain is not said to have none.
-            _ if self.first_operand(expr, &Type::is_error).is_some() => UnitSite::Type(Type::Error),
+            _ if self.first_operand(expr, &|_, ty| ty.is_error()).is_some() => {
+                UnitSite::Type(Type::Error)
+            }
             UnitSite::Type(ty) if ty.numeric_item().is_some() => UnitSite::Beside(ty.clone()),
             // In a product, `1 - 20%` is a fraction. Beside a value, `price + 10%` is not.
             UnitSite::Scaling(_) if self.is_written_number(expr) => site.clone(),
             UnitSite::Beside(_) | UnitSite::Summand { .. } => site.clone(),
-            // No number beside the literals has a type that its author wrote.
-            _ if self.is_written_number(expr) => UnitSite::Untyped,
-            _ => self
-                .first_operand(expr, &|ty| ty.numeric_item().is_some())
-                .map_or(UnitSite::Untyped, UnitSite::Beside),
+            _ => {
+                // The type of a written number is not one its author wrote.
+                let beside = self.first_operand(expr, &|operand, ty| {
+                    ty.numeric_item().is_some() && !self.is_written_number(operand)
+                });
+                match (beside, site) {
+                    (Some(ty), _) => UnitSite::Beside(ty),
+                    (None, UnitSite::Type(union @ (Type::Union(_) | Type::UnionCase(_)))) => {
+                        UnitSite::Summand {
+                            union: union.to_string(),
+                            field_ty: None,
+                        }
+                    }
+                    (None, UnitSite::Type(_)) if self.is_written_number(expr) => site.clone(),
+                    _ => UnitSite::Untyped,
+                }
+            }
         }
     }
 
@@ -642,12 +665,14 @@ impl InferenceContext<'_> {
                 return None;
             }
             UnitSite::Summand { union, field_ty } => {
+                let result = field_ty.as_ref().map_or_else(String::new, |ty| {
+                    format!(", and the result is a `{ty}`, which declares no units")
+                });
                 self.error(
                     "unknown-unit",
                     format!(
-                        "`{written}` cannot be part of a sum here: only on its own can a number \
-                         with a unit be a `{union}`, and the sum is a `{field_ty}`, which declares \
-                         no units"
+                        "`{written}` cannot be part of a calculation here: only on its own can a \
+                         number with a unit be a `{union}`{result}"
                     ),
                     span,
                 );

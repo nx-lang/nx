@@ -600,8 +600,9 @@ A percentage doesn't scale where the expected type gives `%` another meaning. At
 case, `<Length.percent value={…} />`.
 The same goes for adding one to a fraction, `width={rate + 10%}`.
 
-A default takes the units of the value it stands in for: where `discount` is a `TaxRate?`, the 20% in
-`price * (1 - (discount ?? 20%))` is 0.2.
+In a calculation or comparison, a default takes the units of the value it stands in for: where `discount` is a
+`TaxRate?`, the 20% in `price * (1 - (discount ?? 20%))` is 0.2. On its own, `let d: TaxRate = {discount ?? 20%}`
+needs the type, as any suffix does.
 
 `%` right after a number is a percentage, so write the remainder with spaces: `10 % 3`, `10 % -n`. After a
 name nothing changes: `i%2` is the remainder. Match patterns and `where` bounds take plain numbers.

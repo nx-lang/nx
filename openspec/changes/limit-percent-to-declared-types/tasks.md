@@ -9,7 +9,7 @@
 ## 2. Standard library
 
 - [x] 2.1 Declare `%=0.01` in `@nx/design`, `@nx/color`, `@nx/graphics` and `@nx/math` as the design's table lists.
-- [ ] 2.2 Update `specs/ir-conformance/unit-literals`, and regenerate the corpus and the graphics preview manifests in `crates/nx-graphics-skia/fixtures/revisions/`, which hold library hashes and offsets.
+- [x] 2.2 Update `specs/ir-conformance/unit-literals`, and regenerate the corpus and the graphics preview manifests in `crates/nx-graphics-skia/fixtures/revisions/`, which hold library hashes and offsets.
 
 ## 3. Editors
 

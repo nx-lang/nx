@@ -568,7 +568,7 @@ impl InferenceContext<'_> {
             _ if site.field_ty.numeric_item().is_some() && site.field_ty.units().is_empty() => {
                 UnitSite::Summand {
                     union: site.union_name.clone(),
-                    field_ty: site.field_ty.clone(),
+                    field_ty: Some(site.field_ty.clone()),
                 }
             }
             _ => UnitSite::Type(site.field_ty.clone()),

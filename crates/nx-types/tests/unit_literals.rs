@@ -620,10 +620,34 @@ fn a_form_takes_the_units_of_a_value_in_it() {
     ] {
         assert_value(&format!("{base}let x: float64 = {written}"), expected);
     }
-    assert_value(
-        &format!("{base}let x: boolean = {{(sale.discount ?? 20%) > 0.5}}"),
-        "((sale.discount ?? 0.2) Gt 0.5)",
+    // Beside another operand, the form and the operand both have that type's units.
+    for (written, expected) in [
+        (
+            "{(sale.discount ?? 20%) > 0.5}",
+            "((sale.discount ?? 0.2) Gt 0.5)",
+        ),
+        (
+            "{(sale.discount ?? 20%) > 10%}",
+            "((sale.discount ?? 0.2) Gt 0.1)",
+        ),
+        (
+            "{50% <= (sale.channel ?? 20%)}",
+            "(127.5 Le (sale.channel ?? 51.0))",
+        ),
+        ("{(half + 10%) > 50%}", "((half Add 0.1) Gt 0.5)"),
+    ] {
+        assert_value(&format!("{base}let x: boolean = {written}"), expected);
+    }
+    let message = reported(
+        &format!("{base}let x: float64 = {{2.0 * (1 - (sale.plain ?? 20%))}}"),
+        "unknown-unit",
+        "20%",
     );
+    assert!(message.contains("`float64` lists no `%`"), "{message}");
+    // A union on the other side decides instead.
+    let union = "type Width = | auto | implicit px { value: float64 }\nlet w: Width = 5\n";
+    let source = format!("{base}{union}let x = {{w == if member {{ auto }} else {{ w }}}}");
+    assert!(diagnostics(&source).is_empty());
 }
 
 #[test]
@@ -645,7 +669,8 @@ fn a_negated_sum_is_read_as_the_sum() {
         assert!(found.is_empty(), "`{source}`: {found:#?}");
     }
     let source = format!("{base}{LENGTH}let x: Length = {{-(1 - 20%)}}");
-    reported(&source, "unit-literal-without-type", "20%");
+    let message = reported(&source, "unit-literal-without-type", "20%");
+    assert!(message.contains("write `0.2`"), "{message}");
     let source = format!("{base}let x: Channel = {{-(price * 20%)}}");
     reported(&source, "unit-literal-type-mismatch", "20%");
     let source = format!("{base}let x = {{!(1 - 20%)}}");
@@ -778,6 +803,15 @@ fn a_sum_takes_the_units_of_its_first_operand_that_has_any() {
         let source = format!("let x = {{{written}}}");
         let message = reported(&source, "unit-literal-without-type", "10%");
         assert!(message.contains("write `0.1`"), "{message}");
+    }
+    // Where there is a type, the message names it.
+    for (ty, code) in [
+        ("string", "unit-literal-type-mismatch"),
+        ("Length", "unknown-unit"),
+    ] {
+        let source = format!("{LENGTH}let x: {ty} = {{1 - 10%}}");
+        let message = reported(&source, code, "10%");
+        assert!(message.contains(&format!("`{ty}`")), "{message}");
     }
     let found = diagnostics("let x = {1s + 50%}");
     let at: Vec<_> = found

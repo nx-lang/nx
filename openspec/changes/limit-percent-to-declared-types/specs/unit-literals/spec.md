@@ -141,7 +141,9 @@ In `+`, `-` and the remainder, a suffixed literal SHALL take the units of the ot
 chain of `+` and `-`, parentheses included, every suffixed operand SHALL take the units of the first
 operand, from the left, whose type declares any, or, when none does, those of the type the whole
 chain's site expects. An operand that is `if`, match, `??` or another of the forms counts by the values in it. In an ordering or equality comparison it SHALL take the type of the other side,
-which for equality MAY be a union. A type's units SHALL apply there as at a site: a suffix that they do not
+which for equality MAY be a union or a range; where that is a number without units, it SHALL take the units of
+the first value in the other side's sum or form that has any. Between numbers, a side that is itself such a
+form SHALL be read by its own value first. A type's units SHALL apply there as at a site: a suffix that they do not
 list is an error, `%` included, and where there are no units at all every suffix is an error.
 
 Beside a string in `+`, a suffixed literal SHALL be an error that suggests writing it in the text.
@@ -167,6 +169,11 @@ Beside a string in `+`, a suffixed literal SHALL be an error that suggests writi
 #### Scenario: A default beside an operator
 - **WHEN** `discount?` has a type with `units { %=0.01 }` and `channel?` one with `units { %=2.55 }`
 - **THEN** in `{price * (1 - (discount ?? 20%))}` the literal SHALL be 0.2, and in `{2 * (channel ?? 20%)}` it SHALL be 51
+- **AND** `{(channel ?? 20%) >= 50%}` SHALL compare with 127.5, and `{(discount + 10%) > 50%}`, with `discount` present, with 0.5
+
+#### Scenario: Comparing ranges
+- **WHEN** `r` is a `<Range T=Duration/>` and `d` a `Duration`
+- **THEN** `{r == (0s..d)}` and `{(0s..d) == r}` SHALL read `0s` as a `Duration`
 
 #### Scenario: A negated sum
 - **WHEN** `price` is 50 at `float64`
