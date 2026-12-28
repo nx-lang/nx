@@ -34,12 +34,12 @@ let read(): Point = { env.middle }
 let provided() = { read() (provide env.middle=(3, 4) { read() }) }
 
 action Moved = { to: Point }
-component <Mover from: Point = (1, 2) emits { Moved } /> = {
-  state { at: Point = {from}  turn: Transform = rotate(0) }
+component <Mover from: Point = (1.5, 2.5) emits { Moved } /> = {
+  state { at: Point = {from}  turn: Transform = rotate(0.5, (0.5, 1.5)) }
   <panel at={at} turn={turn}>
-    <Button onTapped=<State.Update at=(5, 6) turn=rotate(90) /> />
+    <Button onTapped=<State.Update at=(5.5, 6.5) turn=rotate(90.5, (0.5, 1.5)) /> />
     <Button onTapped=<Moved to={(at.x + 1, at.y)} /> />
   </panel>
 }
 
-let root() = { <Mover /> <Mover from=(7, 8) /> }
+let root() = { <Mover /> <Mover from=(7.5, 8.5) /> }

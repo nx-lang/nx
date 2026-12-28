@@ -773,7 +773,7 @@
           "holeRun": 1,
           "kind": "node",
           "module": "main.nx",
-          "node": 174
+          "node": 180
         },
         {
           "component": 2,
@@ -791,10 +791,10 @@
             "at": {
               "fields": {
                 "x": {
-                  "float": "3ff0000000000000"
+                  "float": "3ff8000000000000"
                 },
                 "y": {
-                  "float": "4000000000000000"
+                  "float": "4004000000000000"
                 }
               },
               "record": "Point"
@@ -828,16 +828,16 @@
                 "about": {
                   "fields": {
                     "x": {
-                      "float": "0000000000000000"
+                      "float": "3fe0000000000000"
                     },
                     "y": {
-                      "float": "0000000000000000"
+                      "float": "3ff8000000000000"
                     }
                   },
                   "record": "Point"
                 },
                 "degrees": {
-                  "float": "0000000000000000"
+                  "float": "3fe0000000000000"
                 }
               },
               "record": "Transform.rotate"
@@ -851,10 +851,10 @@
             "at": {
               "fields": {
                 "x": {
-                  "float": "401c000000000000"
+                  "float": "401e000000000000"
                 },
                 "y": {
-                  "float": "4020000000000000"
+                  "float": "4021000000000000"
                 }
               },
               "record": "Point"
@@ -888,16 +888,16 @@
                 "about": {
                   "fields": {
                     "x": {
-                      "float": "0000000000000000"
+                      "float": "3fe0000000000000"
                     },
                     "y": {
-                      "float": "0000000000000000"
+                      "float": "3ff8000000000000"
                     }
                   },
                   "record": "Point"
                 },
                 "degrees": {
-                  "float": "0000000000000000"
+                  "float": "3fe0000000000000"
                 }
               },
               "record": "Transform.rotate"

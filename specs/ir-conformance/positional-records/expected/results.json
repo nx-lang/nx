@@ -7,8 +7,8 @@
           "$type": "panel",
           "at": {
             "$type": "Point",
-            "x": 5.0,
-            "y": 6.0
+            "x": 5.5,
+            "y": 6.5
           },
           "content": [
             {
@@ -32,10 +32,10 @@
             "$type": "Transform.rotate",
             "about": {
               "$type": "Point",
-              "x": 0.0,
-              "y": 0.0
+              "x": 0.5,
+              "y": 1.5
             },
-            "degrees": 90.0
+            "degrees": 90.5
           }
         }
       },
@@ -45,8 +45,8 @@
             "$type": "Moved",
             "to": {
               "$type": "Point",
-              "x": 6.0,
-              "y": 6.0
+              "x": 6.5,
+              "y": 6.5
             }
           }
         ],
@@ -54,8 +54,8 @@
           "$type": "panel",
           "at": {
             "$type": "Point",
-            "x": 5.0,
-            "y": 6.0
+            "x": 5.5,
+            "y": 6.5
           },
           "content": [
             {
@@ -79,10 +79,10 @@
             "$type": "Transform.rotate",
             "about": {
               "$type": "Point",
-              "x": 0.0,
-              "y": 0.0
+              "x": 0.5,
+              "y": 1.5
             },
-            "degrees": 90.0
+            "degrees": 90.5
           }
         }
       }
@@ -91,8 +91,8 @@
       "$type": "panel",
       "at": {
         "$type": "Point",
-        "x": 1.0,
-        "y": 2.0
+        "x": 1.5,
+        "y": 2.5
       },
       "content": [
         {
@@ -116,10 +116,10 @@
         "$type": "Transform.rotate",
         "about": {
           "$type": "Point",
-          "x": 0.0,
-          "y": 0.0
+          "x": 0.5,
+          "y": 1.5
         },
-        "degrees": 0.0
+        "degrees": 0.5
       }
     }
   },
@@ -383,16 +383,16 @@
       "$type": "Mover",
       "from": {
         "$type": "Point",
-        "x": 1.0,
-        "y": 2.0
+        "x": 1.5,
+        "y": 2.5
       }
     },
     {
       "$type": "Mover",
       "from": {
         "$type": "Point",
-        "x": 7.0,
-        "y": 8.0
+        "x": 7.5,
+        "y": 8.5
       }
     }
   ],
