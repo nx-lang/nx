@@ -828,7 +828,7 @@ the prelude in its module table and reference the declaration through that slot.
 declaration SHALL be copied into another module's image. The prelude's module-table entry SHALL
 carry the compiler's prelude version, which names the prelude's contract rather than its text: it
 SHALL be bumped when a declaration's shape changes and SHALL be left unchanged by an edit that
-changes no declaration. A runtime's prelude SHALL therefore be accepted by that version and by the
+changes none, one that adds a declaration included. A runtime's prelude SHALL therefore be accepted by that version and by the
 declarations it holds. An emit request SHALL produce the prelude's image when it names the
 prelude's identity, and an emit request for every module SHALL include it exactly when some module
 of the program references it; the file name an image is written under SHALL be derived from the
@@ -854,6 +854,10 @@ no prelude declaration SHALL be byte-for-byte what it was before the prelude exi
 #### Scenario: An unused prelude leaves no trace
 - **WHEN** NX IR is emitted for a program that uses no prelude declaration
 - **THEN** each image SHALL be identical to the image the same compiler emitted before the prelude existed
+
+#### Scenario: A field typed by `Percentage`
+- **WHEN** NX source declares `type Bill = { tax:Percentage }`
+- **THEN** the image SHALL type `tax` as `float64` and SHALL NOT list the prelude for it
 
 ### Requirement: NX IR encodes iteration over a range as its own node behind a required feature
 A `for` whose iterable is a `Range` SHALL be encoded as a `forRange` node, kind `22`, with the

@@ -73,3 +73,11 @@ The Rust and TypeScript IR runtimes, supported legacy evaluation path and execut
 - **WHEN** a shared reference fixture is executed through each supported path
 - **THEN** its value SHALL satisfy the reference tolerance or its specified diagnostic SHALL match
 - **AND** passing only by agreement between two implementations SHALL NOT replace independent reference checks
+
+### Requirement: The position of `lerp` takes a percentage
+The parameter `t` of `lerp` SHALL have a type that declares `units { %=0.01 }`. No other parameter of the
+library SHALL declare units.
+
+#### Scenario: Halfway
+- **WHEN** a file imports `@nx/math` as `m` and evaluates `m.lerp(10, 20, 50%)`
+- **THEN** it SHALL equal `m.lerp(10, 20, 0.5)`
