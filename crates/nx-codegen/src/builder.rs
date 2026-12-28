@@ -2556,6 +2556,15 @@ fn build_expression(
             ));
             return None;
         }
+        // Type analysis gives values in parentheses a record or a case, or reports them.
+        ast::Expr::Construct { span, .. } => {
+            diagnostics.push(unsupported_diagnostic(
+                resolved_module,
+                *span,
+                "unresolved values in parentheses cannot be emitted",
+            ));
+            return None;
+        }
         // The check the checker placed where a value enters a constrained site.
         ast::Expr::ConstraintCheck {
             expr,

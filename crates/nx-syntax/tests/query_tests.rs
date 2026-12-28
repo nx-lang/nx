@@ -264,3 +264,37 @@ fn highlights_capture_a_spread_apart_from_a_function_types_dots() {
     assert!(has("variable", "theme"), "{captures:?}");
     assert!(has("property", "padding"), "{captures:?}");
 }
+
+/// Spec: "Positional declarations and constructions are scoped".
+#[test]
+fn highlights_capture_records_written_by_position() {
+    let source = "export type Step = (seconds: float64, state: State = idle)\n\
+         type Turn = | none | rotate(degrees: float64)\n\
+         let first: Step = (1, none)\n\
+         let turn = rotate(-45)\n\
+         let steps = {(2, #f00) Step(3, waiting)}";
+    let captures = highlight_captures(source);
+    let of = |text: &str| -> Vec<&str> {
+        let found = captures.iter().filter(|(_, t)| t == text);
+        found.map(|(name, _)| name.as_str()).collect()
+    };
+    for (field, count) in [("seconds", 1), ("state", 1), ("degrees", 1)] {
+        assert!(of(field).contains(&"property"), "{field}: {captures:?}");
+        assert_eq!(of(field).len(), count, "{field}: {captures:?}");
+    }
+    assert_eq!(of("idle"), ["constant"], "{captures:?}");
+    assert_eq!(of("rotate"), ["constant", "constant"], "{captures:?}");
+    assert_eq!(of("State"), ["type"], "{captures:?}");
+    assert_eq!(of("waiting"), ["variable"], "{captures:?}");
+    assert!(
+        of("Step").contains(&"variable"),
+        "a call's name: {captures:?}"
+    );
+    for number in ["1", "45", "2", "3"] {
+        assert_eq!(of(number), ["number"], "{number}: {captures:?}");
+    }
+    assert_eq!(of("#f00"), ["constant"], "{captures:?}");
+    assert_eq!(of("(").len(), 6, "{captures:?}");
+    assert!(of("(").iter().all(|name| *name == "punctuation.bracket"));
+    assert!(of(",").iter().all(|name| *name == "punctuation.delimiter"));
+}

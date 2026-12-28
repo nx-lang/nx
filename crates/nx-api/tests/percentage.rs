@@ -147,6 +147,10 @@ fn the_warning_covers_every_place_and_form() {
             "type Box = { content p: Percentage+ }\nlet b = <Box>{0.1}{0.2}</Box>",
             &["0.1", "0.2"],
         ),
+        (
+            "type Sale = (price: float64, off: Percentage)\nlet s: Sale = (10, 20)\nlet t = {Sale(10, 0.5)}",
+            &["20", "0.5"],
+        ),
     ] {
         assert_eq!(warned(source), numbers, "`{source}`");
     }
@@ -183,6 +187,26 @@ fn reported(source: &str) -> Vec<(String, String)> {
         .into_iter()
         .map(|found| (found.code.unwrap_or_default(), found.message))
         .collect()
+}
+
+/// In a construction by position, each value takes `%` as its field's type does.
+#[test]
+fn a_construction_by_position_takes_percentages_as_its_fields_do() {
+    let types = "type Coord = implicit px(value: float64) | percent(value: float64) units { % }\n\
+                 type Place = (x: Coord, y: Coord)\n\
+                 type Point = (x: float64, y: float64)\n";
+    for value in ["{(0, 80%)}", "{Place(0, 80%)}", "(0, 80%)"] {
+        assert!(
+            warned(&format!("{types}let p: Place = {value}")).is_empty(),
+            "{value}"
+        );
+        let at_numbers = value.replace("Place", "Point");
+        let reported = message(
+            &format!("{types}let p: Point = {at_numbers}"),
+            "unknown-unit",
+        );
+        assert!(reported.contains("use the type `Percentage`"), "{reported}");
+    }
 }
 
 /// What the warning says to write is accepted there. Where nothing would be, the constraint's own

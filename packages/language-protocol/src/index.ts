@@ -411,6 +411,7 @@ export type SourceRole =
 export type SourceFlag =
   | "braced"
   | "parenthesized"
+  | "positional"
   | "content"
   | "handler"
   | "stateUpdate"
@@ -525,6 +526,8 @@ export interface SourceProperty {
    * `suggestions` and the property's type has one.
    */
   suggestionKey?: string;
+  /** Which value sets the property where its record or union case is written by position, from 0. */
+  position?: number;
 }
 
 /**
@@ -554,6 +557,8 @@ export interface SourceCase {
    * suffixes its type takes are read at the union too, unless one of the cases lists them.
    */
   implicit?: SourceProperty;
+  /** Present, and `true`, for a case declared with `( )`, which `rotate(45)` constructs by position. */
+  positional?: true;
 }
 
 /** The implicit case a plain value is read as. */
@@ -578,6 +583,8 @@ export interface SourceDeclaration {
   properties?: SourceProperty[];
   /** A component's state fields. */
   state?: SourceProperty[];
+  /** Present, and `true`, for a record or an action declared with `( )`, as `Point(1, 2)` constructs. */
+  positional?: true;
   /** The indices in `declarations` of the declaration's bases, nearest first. */
   bases?: number[];
   /** A union's cases. */

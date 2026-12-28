@@ -1,5 +1,5 @@
 module main.nx fingerprint 12303312362900832805
-links @nx/design/tokens.nx version "65f5451c3ba2487c" fingerprint 3129711657228865219
+links @nx/design/tokens.nx version "86897670ff1a03b4" fingerprint 3401249793334608634
 links ui.nx version "" fingerprint 5984742701993045455
 links brand.nx version "" fingerprint 12084356762303613976
 requires environment-v1 environment-v4

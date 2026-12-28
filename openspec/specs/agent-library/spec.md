@@ -4,9 +4,7 @@
 Defines `@nx/agent`, the standard library of product-neutral types with which an NX program declares
 an AI agent, its reference documents and its tools, so that hosts and their own libraries share one
 vocabulary and extend it rather than each declaring their own.
-
 ## Requirements
-
 ### Requirement: The agent library is the standard library `@nx/agent`
 The system SHALL provide a standard library with root `@nx/agent` and one module,
 `@nx/agent/agent.nx`, whose exports are exactly the types `Agent`, `Document`, `AgentLimits`, `Tool`,
@@ -113,7 +111,8 @@ typed `ToolContext` SHALL accept a value of any such type.
 `HttpMethod` SHALL be the constant union `get | post | put | patch | delete`. `Connection` SHALL be
 an abstract record with a required `name:string` and an optional `description:string`.
 `HttpConnection` SHALL extend `Connection` with a required `baseUrl:string` and SHALL declare no
-field named `auth`. `HttpParam` SHALL be a record with required `name:string` and `value:string`.
+field named `auth`. `HttpParam` SHALL be a record with required `name:string` and `value:string`, positional in that
+order as `positional-records` defines.
 `HttpArguments` SHALL be a record with optional `pathParams:HttpParam+`, `query:HttpParam+` and
 `body:object`. `HttpTool` SHALL extend `Tool` with required `connection:HttpConnection`,
 `method:HttpMethod` and `path:string`, a required `arguments` typed `<function ... />: HttpArguments`,
@@ -148,3 +147,8 @@ relationship between a path's placeholders and the arguments; those are host che
 #### Scenario: A connection has no credentials field
 - **WHEN** a program contains `<HttpConnection name="shop" baseUrl="https://api.example.com" auth="token" />`
 - **THEN** analysis SHALL reject `auth` as an unknown property of `HttpConnection`
+
+#### Scenario: Parameters by position
+- **WHEN** a program contains `<HttpArguments query={("q", text) ("limit", "10")} />` with `text:string`
+- **THEN** `query` SHALL hold two `HttpParam` records with those names and values
+

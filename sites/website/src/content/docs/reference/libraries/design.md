@@ -39,7 +39,7 @@ percentage: `opacity=50%`, `lineHeight=150%`.
 | `FontWeight` | `int` from 1 to 1000; 400 is regular, 700 bold | `fontWeight` |
 | `FontFamily` | a family name, or `"sans-serif"`, `"serif"`, `"monospace"` | `fontFamily` |
 | `Duration` | finite, at least 0, in milliseconds; takes `ms` and `s` | `duration` |
-| `Easing` | a cubic Bézier curve, `x1 y1 x2 y2`, as in CSS `cubic-bezier()` | `cubicBezier` |
+| `Easing` | a cubic Bézier curve, `x1 y1 x2 y2`, as in CSS `cubic-bezier()`: `(0.4, 0, 0.2, 1)` | `cubicBezier` |
 | `Shadow` | `offsetX offsetY blur spread color`, as in CSS `box-shadow` | `shadow` |
 | `TextStyle` | `family size weight lineHeight` | `typography` |
 

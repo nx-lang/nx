@@ -7,7 +7,7 @@ type position name one instantiation of that record as an applied type such as `
 that container records like `Range`, `Pair` and `Page` are checked per argument rather than erased.
 ## Requirements
 ### Requirement: A record declares type parameters as leading `type`-typed properties
-A plain `type` record declaration SHALL accept a property definition whose declared type is the
+A plain `type` record declared with braces SHALL accept a property definition whose declared type is the
 keyword `type`, and SHALL treat each such definition as a type parameter of the record. The rules
 of a component type parameter apply unchanged: type parameter definitions MUST precede every other
 property definition, MUST NOT carry a default value, MUST NOT carry a modifier such as `content`,
@@ -301,3 +301,4 @@ parameter.
 #### Scenario: Only a record's own type parameter
 - **WHEN** a file contains `component <List TItem:type key:TItem.Property /> = { <Panel /> }`
 - **THEN** analysis SHALL reject `TItem.Property` because a component's type parameter has no property union
+

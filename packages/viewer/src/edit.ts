@@ -19,7 +19,17 @@ import type {
 } from "@nx-lang/language-protocol";
 
 import { decodeString, formattedNodes } from "./source.js";
-import { attributeElement, elementProperties, isWholeValue, spreadLabel, spreadsSetting, spreadUnder, type TreeIndex } from "./tree.js";
+import {
+  attributeElement,
+  elementProperties,
+  isPositional,
+  isWholeValue,
+  spreadLabel,
+  spreadsSetting,
+  spreadUnder,
+  takesNext,
+  type TreeIndex
+} from "./tree.js";
 
 /**
  * The editor a value opens: a text field (strings, UI text and ids), a number field, a toggle, a
@@ -420,11 +430,25 @@ export function removalOf(index: TreeIndex, at: number): "reset" | "remove" | "s
   if (spreadUnder(index, at) !== undefined) {
     return "spread";
   }
+  if (isPositional(element) && !isLastToGo(index, at)) {
+    return undefined;
+  }
   const property = elementProperties(tree, element)?.find((candidate) => candidate.name === attribute.name);
   if (property?.default !== undefined) {
     return "reset";
   }
   return property?.flags?.includes("optional") === true ? "remove" : undefined;
+}
+
+/**
+ * Whether the value at `at` of a construction by position can go: the values before it keep their
+ * places, so only the last can, and one value in parentheses with no name before them is no record.
+ */
+function isLastToGo(index: TreeIndex, at: number): boolean {
+  const { nodes } = index.tree;
+  const element = nodes[at]!.parent!;
+  const values = (index.children[element] ?? []).filter((child) => nodes[child]!.role === "attribute");
+  return values.at(-1) === at && (nodes[element]!.name !== undefined || values.length > 2);
 }
 
 /** Whether a property has to be set: it has no default and is not optional. */
@@ -761,6 +785,8 @@ export interface UnwrittenProperty {
   /** The units its number may be written in. */
   readonly units: NumberUnits | undefined;
   readonly format: SourceValueFormat | undefined;
+  /** Whether the element takes it as it is written: by position, only the property that comes next. */
+  readonly addable: boolean;
   /** The spread it has its value from, `...cardLook`. */
   readonly from?: string;
   /** The spreads it has its value from when they hold one. */
@@ -785,7 +811,10 @@ export function unsetCount(index: TreeIndex, at: number): number {
   return leftOut(index, at).filter((property) => property.name !== title).length;
 }
 
-/** The properties the element at `at` declares and does not write, its content left out. */
+/**
+ * The properties the element at `at` declares and does not write, its content left out unless it is
+ * written by position, where content is a value like any other.
+ */
 function leftOut(index: TreeIndex, at: number): SourceProperty[] {
   const { nodes } = index.tree;
   const node = nodes[at];
@@ -806,7 +835,9 @@ function leftOut(index: TreeIndex, at: number): SourceProperty[] {
     }
   };
   collect(at);
-  return declared.filter((property) => property.flags?.includes("content") !== true && !written.has(property.name));
+  return declared.filter(
+    (property) => (isPositional(node) || property.flags?.includes("content") !== true) && !written.has(property.name)
+  );
 }
 
 /**
@@ -844,7 +875,8 @@ export function unwrittenProperties(index: TreeIndex, at: number): UnwrittenProp
         editor,
         hints: editor?.kind === "number" ? boundedHints(hints, property.bounds, declared.base) : hints,
         units: editor?.kind === "number" ? numberUnits(index, declared.base, property.units, hints, property.bounds) : undefined,
-        format
+        format,
+        addable: takesNext(index, at, property)
       };
     });
 }

@@ -1,0 +1,5 @@
+{
+  "main.nx::stopped#outside": {
+    "code": "nx-ir-constraint"
+  }
+}

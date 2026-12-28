@@ -4,9 +4,7 @@
 
 Provides shared two-dimensional geometry values for NX applications, independently of graphics,
 layout engines, rendering backends, and host-specific coordinate systems.
-
 ## Requirements
-
 ### Requirement: Geometry is an ordinary unstable standard library
 The system SHALL provide `@nx/geometry` as an unstable compiler-owned standard library with root
 module identity `@nx/geometry/geometry.nx`. It SHALL be available through existing analysis,
@@ -27,6 +25,7 @@ and image emission SHALL follow the standard-library contracts.
 ### Requirement: Canonical geometry values use float64 records
 The library SHALL export Point with required float64 x/y fields, Size with required float64
 width/height fields, and Rect with required float64 x/y/width/height fields. They SHALL be
+positional, as `positional-records` defines, with their fields in this order. They SHALL be
 ordinary NX records, with canonical declaration identities owned by the geometry root module.
 They SHALL have no implicit property defaults, graphics appearance, element inheritance, or
 renderer-specific payload.
@@ -38,6 +37,10 @@ renderer-specific payload.
 #### Scenario: Missing dimensions are diagnosed
 - **WHEN** a program constructs a Size or Rect without a required width or height
 - **THEN** ordinary invocation checking SHALL diagnose the missing property
+
+#### Scenario: Written by position
+- **WHEN** a program writes `(10, 20)` where a Point is expected, `(200, 120)` where a Size is, and `(0, 0, 200, 120)` where a Rect is
+- **THEN** the values SHALL equal the elements that name the same fields
 
 ### Requirement: Geometry domains are enforced through scalar value constraints
 Point x/y and Rect x/y SHALL use finite float64 constraints. Rect width/height SHALL use finite
@@ -87,3 +90,4 @@ Required images SHALL be emitted and linked using the standard-library image con
 #### Scenario: Import aliases do not change ownership
 - **WHEN** two programs import geometry with different local aliases and emit its library image
 - **THEN** the images SHALL have the same canonical identities and content version for the same sources
+

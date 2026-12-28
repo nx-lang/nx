@@ -8,7 +8,7 @@
  * reads as written, in the colors the host's editor gives it. Every piece carries its node's key.
  * It has no framework dependency and keeps its markup and styles in a shadow root.</para>
  */
-import type { EditorRange, SourceEdit, SourceRole, SourceTree } from "@nx-lang/language-protocol";
+import type { EditorRange, SourceEdit, SourceProperty, SourceRole, SourceTree } from "@nx-lang/language-protocol";
 
 import { changeDetails, compositionOwner, detailsOpen, emptyDetails, isComposition, mapDetails, reconcileDetails, sameDetails, type NxDetailsState } from "./compact.js";
 import { cardOf, propertyCardOf, type Card } from "./card.js";
@@ -69,7 +69,7 @@ import {
 import { foldPlan, type FoldPlan } from "./folds.js";
 import { docSummary, defaultFolded, hexParts, readingRuns, renderSource, topLevelLet, uiTextType, type NxViewerColor, type NxViewerIcons, type ReadingRun } from "./source.js";
 import { styles } from "./styles.js";
-import { elementProperties, indexTree, isWholeValue, nodeOf, spreadLabel, spreadUnder, type TreeIndex } from "./tree.js";
+import { elementName, elementProperties, indexTree, isWholeValue, nodeOf, spreadLabel, spreadUnder, type TreeIndex } from "./tree.js";
 
 export type { NxDetailsState } from "./compact.js";
 export const NX_DETAILS_EVENT = "nx-details";
@@ -2413,7 +2413,7 @@ export class NxViewerElement extends ElementBase {
       mark.textContent = "\u22EF";
       mark.setAttribute("role", "button");
       mark.setAttribute("aria-haspopup", "menu");
-      mark.setAttribute("aria-label", `Actions for ${index.tree.nodes[at]!.name ?? "the item"}`);
+      mark.setAttribute("aria-label", `Actions for ${elementName(index.tree, index.tree.nodes[at]!) ?? "the item"}`);
       mark.dataset["menuKey"] = key;
       // An item that shares its line with others hangs its mark past the end of that line, shown
       // while it is selected, where it covers none of them.
@@ -3549,7 +3549,8 @@ export class NxViewerElement extends ElementBase {
     const value = attribute === undefined ? undefined : (index.children[attribute] ?? []).map((child) => index.tree.nodes[child]!)[0];
     const written = value?.role === "literal" ? (value.value ?? "") : "";
     const shown = written.startsWith('"') && written.length >= 2 ? written.slice(1, -1) : "";
-    return shown === "" ? (node.name ?? "") : `${node.name ?? ""}  ${shown}`;
+    const name = elementName(index.tree, node) ?? "";
+    return shown === "" ? name : `${name}  ${shown}`;
   }
 
   /**
@@ -4600,7 +4601,7 @@ export class NxViewerElement extends ElementBase {
     const start = defaultValue(property.default, editor);
     value.append(...defaultShown(document, property.default, editor, entry.format));
     cell.append(value);
-    if (editor !== undefined && this.#editable) {
+    if (editor !== undefined && this.#editable && entry.addable) {
       const target: EditTarget = {
         at,
         key: valueKey,
@@ -4624,7 +4625,7 @@ export class NxViewerElement extends ElementBase {
       field.dataset["opens"] = "true";
     }
     // A property left out that offers named values has their button past its value's place.
-    const place = this.#editable ? unsetPlace(index, at, property) : undefined;
+    const place = this.#editable && entry.addable ? unsetPlace(index, at, property) : undefined;
     if (place !== undefined && namedValues(index.tree, place).length > 0) {
       this.#namedPlaces.set(place.key, place);
       field.dataset["namedKey"] = place.key;
@@ -4818,7 +4819,7 @@ export class NxViewerElement extends ElementBase {
       row.id = `nx-viewer-unset-${position}`;
       row.setAttribute("role", "option");
       row.setAttribute("aria-selected", "false");
-      if (!this.#editable) {
+      if (!this.#editable || !entry.addable) {
         row.setAttribute("aria-disabled", "true");
       }
       row.dataset["name"] = property.name;
@@ -4846,6 +4847,9 @@ export class NxViewerElement extends ElementBase {
       }
       if (from === undefined && isRequired(property)) {
         row.append(part("unset-doc", "Required"));
+      }
+      if (this.#editable && !entry.addable) {
+        row.append(part("unset-doc", this.#whyNotNext(index, at, property)));
       }
       row.dataset["search"] = `${label} ${property.name} ${doc ?? ""}`.toLowerCase();
       return row;
@@ -4886,6 +4890,20 @@ export class NxViewerElement extends ElementBase {
     });
     this.#placeCard(mark, this.#popover);
     input.focus({ preventScroll: true });
+  }
+
+  /**
+   * Why the construction by position at `at` does not take `property` now: a base's has no position,
+   * and any other comes after the one before it.
+   */
+  #whyNotNext(index: TreeIndex, at: number, property: SourceProperty): string {
+    const node = index.tree.nodes[at]!;
+    const before = (elementProperties(index.tree, node) ?? []).find((candidate) => candidate.position === (property.position ?? 0) - 1);
+    if (property.position === undefined || before === undefined) {
+      return "Needs names, as in a tag";
+    }
+    const visualizer = node.declaration === undefined ? undefined : index.tree.declarations[node.declaration]?.visualizer;
+    return `Comes after ${presentationOf(visualizer, before.name, isBooleanType(index.tree, before.type)).label}`;
   }
 
   #setUnsetActive(session: UnsetSession, row: HTMLElement | undefined, reveal: boolean): void {
@@ -4960,6 +4978,9 @@ export class NxViewerElement extends ElementBase {
     }
     const name = row.dataset["name"]!;
     const entry = unsetProperties(index, at).find(({ property }) => property.name === name);
+    if (entry?.addable === false) {
+      return;
+    }
     this.#closeUnset(true);
     if (entry === undefined) {
       return;

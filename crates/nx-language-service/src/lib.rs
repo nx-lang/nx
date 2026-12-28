@@ -9,6 +9,9 @@ mod environment_tests;
 mod hover;
 #[cfg(test)]
 mod key_tests;
+mod positional;
+#[cfg(test)]
+mod positional_tests;
 mod positions;
 mod source_edit;
 #[cfg(test)]
@@ -533,6 +536,7 @@ impl WorkspaceSnapshot {
             .or_else(|| self.with_hover(&resolved))
             .or_else(|| self.spread_hover(&resolved))
             .or_else(|| self.value_tag_hover(&resolved))
+            .or_else(|| self.construction_hover(&resolved))
         {
             Some(answer) => Some(answer),
             None => self
@@ -543,6 +547,13 @@ impl WorkspaceSnapshot {
         let answer = match self.provide_hover(&resolved, answer.clone()) {
             Some(answer) => Some(answer),
             None => answer,
+        };
+        // A value written by position also says which field it is.
+        let answer = match (answer, self.positional_field_hover(&resolved)) {
+            (Some((contents, span)), Some((field, _))) => {
+                Some((format!("{contents}\n\n{field}"), span))
+            }
+            (answer, field) => answer.or(field),
         };
         let Some((mut contents, span)) = answer else {
             return Ok(None);
@@ -1134,6 +1145,7 @@ impl WorkspaceSnapshot {
             .environment_completions(&resolved)
             .or_else(|| self.with_completions(&resolved))
             .or_else(|| self.spread_completions(&resolved))
+            .or_else(|| self.positional_value_completions(&resolved))
         {
             return Ok(CompletionList {
                 uri: resolved.document.uri.clone(),
@@ -1151,15 +1163,7 @@ impl WorkspaceSnapshot {
                 // A bare value resolves against the property's declared type, so only its members
                 // are valid here; lexically visible names cannot appear unbraced.
                 match property_value_members(tag, property, scope) {
-                    Some(members) => members
-                        .into_iter()
-                        .map(|(member, documentation)| CompletionItem {
-                            label: member,
-                            kind: CompletionItemKind::Member,
-                            detail: None,
-                            documentation,
-                        })
-                        .collect(),
+                    Some(members) => members,
                     None => general_completion_items(scope),
                 }
             }
@@ -3236,15 +3240,10 @@ fn property_value_members(
     tag: &str,
     property_name: &str,
     scope: &DocumentScope,
-) -> Option<Vec<(String, Option<String>)>> {
+) -> Option<Vec<CompletionItem>> {
     let union = property_value_union(tag, property_name, scope)?;
-    (!union.members.is_empty()).then(|| {
-        union
-            .members
-            .iter()
-            .map(|member| (member.clone(), union.member_docs.get(member).cloned()))
-            .collect()
-    })
+    let items = bare_names::unbraced_case_items(scope, &union.origin);
+    (!items.is_empty()).then_some(items)
 }
 
 /// The union a bare name written in one property's value slot resolves against.

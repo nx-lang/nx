@@ -63,7 +63,7 @@ import "@nx/graphics"
 import "@nx/math" as math
 
 let root() =
-  <Drawing viewBox=<Rect x=0 y=0 width=100 height=100 />>
+  <Drawing viewBox=(0, 0, 100, 100)>
     <Circle cx=50 cy=50 r={math.sqrt(1600)} />
   </Drawing>
 ```
@@ -89,7 +89,7 @@ let root() =
 - Do not add statement terminators or punctuation that the syntax does not require.
 
 ```nx
-type Size = { width: float64 height: float64 }
+type Size = (width: float64, height: float64)
 
 let area(width: float64, height: float64): float64 = { width * height }
 
@@ -105,12 +105,11 @@ declaration or expression. A short, simple body can stay on one line.
 Use one field per line for a record with several fields or field documentation. A small record
 can stay on one line. Do not add commas between record fields.
 
-Construct records using element syntax and named properties, such as `<User name="Bob" age=42 />`.
-Parenthesized record construction is rejected. Use an explicitly declared factory when you want
-positional arguments.
+Construct records using element syntax and named properties, such as `<User name="Bob" age=42 />`,
+unless the type is declared for construction [by position](#records-by-position).
 
-When a function signature or call exceeds the line-length target, put each parameter or argument
-on its own line, indented by 2 spaces. Keep separating commas, omit the trailing comma, and align
+When a function signature, a call, or a type's fields in parentheses exceed the line-length target, put each
+parameter, argument or field on its own line, indented by 2 spaces. Keep separating commas, omit the trailing comma, and align
 the closing parenthesis with the start of the declaration or call. Keep the return annotation
 beside the closing parenthesis.
 
@@ -147,6 +146,35 @@ type Tag = { key name name: string color: string }
 
 let names(members: Member+) = { for m in members key m.email { m.name } }
 ```
+
+## Records by position
+
+Declare fields in parentheses for two to four fields whose order most readers know, and in braces otherwise.
+`Point` and `rotate` say what the 10 and 20 in `Point(10, 20)` and the 45 in `rotate(45)` are. No name says which of a
+shadow's five values is which.
+
+| Parentheses | Braces |
+| --- | --- |
+| `type Point = (x: float64, y: float64)` | `type User = { name: string  age: int }` |
+| `type Size = (width: float64, height: float64)` | `type Shadow = { offsetX: float64  offsetY: float64  … }` |
+| `rotate(degrees: float64)` | `failed { message: string  retryable: boolean }` |
+
+Think of a type that will get more fields later as one for braces.
+
+Write such a value in the shortest form its place allows: `from=(0, 0)` in a property and `(0, 80%)` in a list, where the
+type is known, and `Point(0, 0)` elsewhere. Leave the braces out where they aren't needed: `transform=rotate(45)`. Use
+the element form to set a field that comes after one you leave out.
+
+```nx
+type Point = (x: float64, y: float64)
+
+external component <Path points: Point+ />
+
+let peak = {Point(25, 45)}
+let root() = <Path points={(0, 80) peak (50, 60)} />
+```
+
+Put a space after each comma and none inside the parentheses. Items that don't fit on one line go on a line each.
 
 ## Union declarations
 
@@ -208,8 +236,8 @@ let chartFade(): Paint =
     x2=0
     y2=240
     stops={
-      <GradientStop offset=0 color=#38bdf8c0 />
-      <GradientStop offset=1 color=#38bdf800 />
+      (0, #38bdf8c0)
+      (1, #38bdf800)
     }
   />
 ```

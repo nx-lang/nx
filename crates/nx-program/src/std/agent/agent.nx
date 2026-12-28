@@ -72,10 +72,10 @@ export type HttpConnection extends Connection = {
 }
 
 /// One named value of an HTTP request. The host encodes the value.
-export type HttpParam = {
-  name: string   /// The parameter's name.
+export type HttpParam = (
+  name: string,  /// The parameter's name.
   value: string  /// The parameter's value, not encoded.
-}
+)
 
 /// The variable parts of one HTTP call, returned by an [HttpTool]'s `arguments` function.
 export type HttpArguments = {

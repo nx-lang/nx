@@ -1,5 +1,5 @@
-module main.nx fingerprint 17177704571415329775
-links @nx/agent/agent.nx version "0aeeab5b50b2f1fd" fingerprint 15097637627327149526
+module main.nx fingerprint 4299340587250691830
+links @nx/agent/agent.nx version "0acf86964629f76a" fingerprint 9940606893757828167
 requires function-values-v1
 entrypoints functions [findPlans lookupOrder openTicket root] components []
 

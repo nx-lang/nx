@@ -102,6 +102,8 @@ pub struct InterfaceUnionCase {
     pub name: Name,
     pub implicit: Option<TextSpan>,
     pub fields: Vec<InterfaceField>,
+    /// Whether the case's fields are declared in parentheses.
+    pub positional: bool,
     pub units: Option<crate::UnitsClause>,
     pub doc: Option<Doc>,
     pub span: TextSpan,
@@ -159,6 +161,8 @@ pub enum InterfaceItemKind {
         /// Type parameters, in declaration order, so an importing module can apply the record.
         type_params: Vec<TypeParameter>,
         properties: Vec<InterfaceField>,
+        /// Whether the record's fields are declared in parentheses.
+        positional: bool,
         /// The record's own key clause, so a record that extends it and a loop over its items in
         /// another module see the key.
         key: Option<crate::KeyClause>,
@@ -856,6 +860,7 @@ pub fn interface_record(item: &InterfaceItem) -> Option<crate::RecordDef> {
             base,
             type_params,
             properties,
+            positional,
             key,
             span,
         } => Some(crate::RecordDef {
@@ -878,6 +883,7 @@ pub fn interface_record(item: &InterfaceItem) -> Option<crate::RecordDef> {
                     span: field.span,
                 })
                 .collect(),
+            positional: *positional,
             key: key.clone(),
             span: *span,
         }),
@@ -962,6 +968,7 @@ pub fn interface_union(item: &InterfaceItem) -> Option<UnionDef> {
                         .iter()
                         .map(UnionCaseField::from_interface_field)
                         .collect(),
+                    positional: case.positional,
                     units: case.units.clone(),
                     doc: case.doc.clone(),
                     span: case.span,

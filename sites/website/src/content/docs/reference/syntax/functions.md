@@ -583,6 +583,8 @@ everything else, and always for markup. Neither is enforced; they are what the t
   (`low:int = 0`) — come after every required parameter. `let f(a?:int, b:int)` is rejected.
 - A positional call supplies every required parameter and may stop before any of the trailing
   ones. To skip one in the middle, call the function as an element and name the ones you pass.
+- A record or a union's case whose fields are declared in parentheses is constructed by the same rules; see
+  [Records by position](/reference/syntax/types#records-by-position).
 - A parameter a call leaves out takes its default, or `{}` when it is optional.
 
 ## Result types

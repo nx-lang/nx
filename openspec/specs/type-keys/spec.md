@@ -5,7 +5,7 @@ Type-level keys: a record's optional `key` clause names the fields that form its
 that `for` uses to match items to rows unless the loop writes `key <expr>`. There is no key type.
 ## Requirements
 ### Requirement: A record body may begin with a key clause
-A `type` record declaration, abstract or not, SHALL accept a *key clause* as the first entry of its
+A `type` record declared with braces, abstract or not, SHALL accept a *key clause* as the first entry of its
 body, before any type parameter or field. The clause SHALL be written `key <field>` for a key of one
 field, or `key { <field> <field>… }` for a key of one or more fields, in the sequence syntax an
 `emits` group uses, with the fields separated by whitespace and no commas. Each entry SHALL be a bare

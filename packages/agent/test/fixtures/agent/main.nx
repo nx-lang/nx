@@ -22,7 +22,7 @@ let lookupOrder(orderId: string): HttpArguments = {
 /// Places an order for a product.
 let placeOrder(sku: string, quantity: int = 1): HttpArguments = {
   <HttpArguments
-    query=<HttpParam name="source" value="agent" />
+    query=("source", "agent")
     body=<NewOrder sku={sku} quantity={quantity} /> />
 }
 

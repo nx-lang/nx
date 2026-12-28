@@ -661,7 +661,7 @@
         },
         {
           "name": "meta.definition.type.union.nx",
-          "begin": "^(\\s*)((private|export)\\s+)?(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(extends)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(=)\\s*(?:(implicit)\\s+(?=[A-Za-z_]))?([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:\\{|\\|))",
+          "begin": "^(\\s*)((private|export)\\s+)?(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(extends)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(=)\\s*(?:(implicit)\\s+(?=[A-Za-z_]))?([A-Za-z_][A-Za-z0-9_]*)(?=\\s*(?:[{(]|\\|))",
           "beginCaptures": {
             "3": {
               "name": "storage.modifier.visibility.nx"
@@ -692,6 +692,9 @@
           "patterns": [
             {
               "include": "#units-clause"
+            },
+            {
+              "include": "#positional-fields"
             },
             {
               "begin": "\\{",
@@ -779,6 +782,40 @@
           "patterns": [
             {
               "include": "#record-body"
+            }
+          ]
+        },
+        {
+          "name": "meta.definition.type.record.nx",
+          "comment": "A record declared with parentheses, `type Point = (x: float64, y: float64)`, which `(1, 2)` constructs. A field after the parenthesis, or nothing yet on its line, tells it from an alias of a parenthesized type.",
+          "begin": "^(\\s*)((private|export)\\s+)?((abstract)\\s+)?(type)\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(extends)\\s+([A-Za-z_][A-Za-z0-9_]*(?:\\.[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(=)\\s*(?=\\((?:\\s*(?:(?:content\\s+)?[A-Za-z_][A-Za-z0-9_-]*\\s*\\??\\s*:|\\)|//|/\\*|$)))",
+          "beginCaptures": {
+            "3": {
+              "name": "storage.modifier.visibility.nx"
+            },
+            "5": {
+              "name": "storage.modifier.abstract.nx"
+            },
+            "6": {
+              "name": "keyword.declaration.type.nx"
+            },
+            "7": {
+              "name": "entity.name.type.nx"
+            },
+            "8": {
+              "name": "keyword.declaration.extends.nx"
+            },
+            "9": {
+              "name": "entity.name.type.nx"
+            },
+            "10": {
+              "name": "keyword.operator.assignment.nx"
+            }
+          },
+          "end": "(?<=\\))|(?=^\\s*(?:(?:private|export)\\s+)?(?:abstract\\s+)?(?:external\\s+)?(?:type|action|component|let|external(?=\\s+(?:<|[A-Za-z_][A-Za-z0-9_]*\\s*\\())|visualizer|environment(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:)|provide(?=\\s+[A-Za-z_]))\\b(?!\\s*[:=]))",
+          "patterns": [
+            {
+              "include": "#positional-fields"
             }
           ]
         },
@@ -914,6 +951,9 @@
           "patterns": [
             {
               "include": "#units-clause"
+            },
+            {
+              "include": "#positional-fields"
             },
             {
               "begin": "\\{",
@@ -1161,6 +1201,28 @@
               "include": "#qualifiers"
             }
           ]
+        }
+      ]
+    },
+    "positional-fields": {
+      "comment": "The fields of a record or a union case declared with parentheses, `(x: float64, y: float64)`. Each is scoped as a parenthesized function parameter is.",
+      "begin": "\\(",
+      "end": "\\)|(?=^\\s*(?:(?:private|export)\\s+)?(?:abstract\\s+)?(?:external\\s+)?(?:type|action|component|let|external(?=\\s+(?:<|[A-Za-z_][A-Za-z0-9_]*\\s*\\())|visualizer|environment(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:)|provide(?=\\s+[A-Za-z_]))\\b(?!\\s*[:=]))",
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#declaration-property"
+        },
+        {
+          "include": "#keywords-core"
+        },
+        {
+          "include": "#numbers"
+        },
+        {
+          "include": "#strings"
         }
       ]
     },
@@ -2744,6 +2806,9 @@
       "comment": "RhsExpression: what may follow `=` at a property default, an attribute value, or a value/function definition. An unbraced value is always a literal, never an expression, and a bare name is a ContextualName — a case of the union that types the binding site, never a qualified name.",
       "patterns": [
         {
+          "include": "#positional-construction"
+        },
+        {
           "include": "#provide-keyword"
         },
         {
@@ -2775,6 +2840,24 @@
         },
         {
           "include": "#operators"
+        }
+      ]
+    },
+    "positional-construction": {
+      "comment": "A record or a union case written by position where a value is unbraced: `(10, 20)` or `rotate(45)`. Each value is an unbraced value itself. The name is a union case, and its parenthesis follows it directly.",
+      "begin": "(?:\\b(?!(?:if|for)\\b)([A-Za-z_][A-Za-z0-9_]*))?\\(",
+      "beginCaptures": {
+        "1": {
+          "name": "variable.other.enummember.nx"
+        }
+      },
+      "end": "\\)|(?=^(?:\\s*(?:(?:private|export)\\s+)?(?:abstract\\s+)?(?:external\\s+)?(?:type|action|component|external(?=\\s+(?:<|[A-Za-z_][A-Za-z0-9_]*\\s*\\())|visualizer|environment(?=\\s+[A-Za-z_][A-Za-z0-9_]*\\s*:)|provide(?=\\s+[A-Za-z_]))\\b|\\s*(?:private|export|abstract|external)\\s+(?:(?:abstract|external)\\s+)*let\\b|let\\b)(?!\\s*[:=]))",
+      "patterns": [
+        {
+          "include": "#comments"
+        },
+        {
+          "include": "#rhs-expression"
         }
       ]
     },

@@ -8,9 +8,9 @@ let sunset(): Paint =
     x2=320
     y2=160
     stops={
-      <GradientStop offset=0 color=#0f172a />
-      <GradientStop offset=0.55 color=#7c3aed />
-      <GradientStop offset=1 color=#fb7185 />
+      (0, #0f172a)
+      (0.55, #7c3aed)
+      (1, #fb7185)
     }
   />
 
@@ -21,14 +21,14 @@ let chartFade(): Paint =
     x2=0
     y2=240
     stops={
-      <GradientStop offset=0 color=#38bdf8c0 />
-      <GradientStop offset=1 color=#38bdf800 />
+      (0, #38bdf8c0)
+      (1, #38bdf800)
     }
   />
 
 export let root() =
   <Drawing
-    viewBox=<Rect x=0 y=0 width=320 height=260 />
+    viewBox=(0, 0, 320, 260)
     background=#0f172a
   >
     <Rectangle width=320 height=150 fill={sunset()} />
@@ -41,8 +41,8 @@ export let root() =
         cy=45
         radius=35
         stops={
-          <GradientStop offset=0 color=#fff7ed />
-          <GradientStop offset=1 color=#fdba7400 />
+          (0, #fff7ed)
+          (1, #fdba7400)
         }
       />
     />
@@ -76,8 +76,8 @@ export let root() =
           x2=300
           y2=0
           stops={
-            <GradientStop offset=0 color=#38bdf8 />
-            <GradientStop offset=1 color=#a78bfa />
+            (0, #38bdf8)
+            (1, #a78bfa)
           }
         />
         width=2

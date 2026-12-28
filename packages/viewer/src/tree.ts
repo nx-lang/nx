@@ -122,6 +122,28 @@ export function attributeElement(tree: SourceTree, at: number): number | undefin
   return undefined;
 }
 
+/** Whether `node` is written by position: a record's or a case's construction, or a value of one. */
+export function isPositional(node: SourceNode | undefined): boolean {
+  return node?.flags?.includes("positional") === true;
+}
+
+/** The name an element reads by: the one written, or for a construction without one, its record's. */
+export function elementName(tree: SourceTree, element: SourceNode): string | undefined {
+  return element.name ?? (element.declaration === undefined ? undefined : tree.declarations[element.declaration]?.name);
+}
+
+/**
+ * Whether the element at `at` takes `property` as another value: always where its properties are
+ * written with names, and by position only the one whose value comes next.
+ */
+export function takesNext(index: TreeIndex, at: number, property: SourceProperty): boolean {
+  const { nodes } = index.tree;
+  if (!isPositional(nodes[at])) {
+    return true;
+  }
+  return property.position === (index.children[at] ?? []).filter((child) => nodes[child]!.role === "attribute").length;
+}
+
 /** What the spread at `at` is written as, `...cardLook`, on one line. */
 export function spreadLabel(index: TreeIndex, at: number): string {
   const { startByte, endByte } = index.tree.nodes[at]!.range;

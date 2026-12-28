@@ -10,7 +10,7 @@ is provided by the optional Rust adapter.
 
 ```nx
 import "@nx/graphics" as g
-let root() = <g.Drawing viewBox=<g.Rect x=0 y=0 width=100 height=100/>>
+let root() = <g.Drawing viewBox=(0, 0, 100, 100)>
   <g.Star cx=50 cy=50 outerRadius=40 innerRadius=20 pointCount=5
           fill=#2563eb/>
 </g.Drawing>
@@ -25,7 +25,9 @@ order. Opacity isolates the complete subtree. Zero-width strokes paint nothing; 
 repeat, and all-zero lists are solid. SVG path commands M/L/H/V/C/S/Q/T/A/Z accept absolute and
 relative forms. Open paths close for filling and remain open for strokes.
 
-Transforms concatenate in SVG order: translate(10,0), then scale(2,2) maps local (1,0) to (12,0).
+Transforms are written as in SVG, `transform=rotate(45)` or `transform={translate(10, 0) scale(2, 2)}`, and concatenate
+in SVG order: those two map local (1,0) to (12,0). `matrix` takes its six values with names,
+`<g.Transform.matrix a=1 … />`.
 Closed shapes and Text default to black; Line and Polyline default to no fill. This Polyline default
 differs from SVG. Colors are the shared [`@nx/color`](/reference/libraries/color) `Color`, in any of its spaces; write hex literals such as `color=#2563eb`. Preparation maps each paint color and gradient stop into sRGB, so a Display P3 or Oklch color draws as an sRGB screen shows it. Rectangle's omitted ry uses rx; corner radii clamp
 to half the corresponding dimension. Clip paths are path-data strings in the node's local space.
@@ -78,7 +80,7 @@ It is short for `<Paint.color color=#2563eb />`, the
 ## Gradient paints
 
 Paint accepts `linearGradient` endpoints (`x1`, `y1`, `x2`, `y2`) or a centered `radialGradient`
-(`cx`, `cy`, `radius`). Both require an ordered sequence of at least two GradientStop values:
+(`cx`, `cy`, `radius`). Both require an ordered sequence of at least two GradientStop values, each an offset and a color:
 
 ```nx
 import "@nx/graphics"
@@ -89,14 +91,11 @@ let ramp(): Paint =
     y1=0
     x2=100
     y2=0
-    stops={
-      <GradientStop offset=0 color=#ff0000 />
-      <GradientStop offset=1 color=#0000ff00 />
-    }
+    stops={(0, #ff0000) (1, #0000ff00)}
   />
 
 let root() =
-  <Drawing viewBox=<Rect x=0 y=0 width=100 height=100 />>
+  <Drawing viewBox=(0, 0, 100, 100)>
     <Rectangle width=100 height=100 fill={ramp()} />
   </Drawing>
 ```
@@ -140,8 +139,7 @@ uses a normalized inner-radius ratio and starting/ending angles in radians.
 
 All helpers evaluate to core primitives; no renderer callbacks or graphics IR opcodes are involved.
 They import `@nx/math` transitively. Coordinates use y-down logical units and clockwise degrees
-from +x. Periodic start/rotation angles are reduced separately from signed sweeps. Use element syntax
-for Point values (`<g.Point x=1 y=2/>`).
+from +x. Periodic start/rotation angles are reduced separately from signed sweeps.
 
 | Helper | Parameters and defaults | Rules |
 | --- | --- | --- |

@@ -590,7 +590,7 @@ fn the_shipped_agent_library_version_is_pinned() {
     // here with no such edit means the embedded bytes moved, a line-ending change included.
     let agent = standard_library_entry(AGENT_ROOT).expect("the agent library");
     assert!(!agent.modules[0].source.contains('\r'));
-    assert_eq!(agent.version(), "0aeeab5b50b2f1fd");
+    assert_eq!(agent.version(), "0acf86964629f76a");
     assert_eq!(
         standard_library(AGENT_ROOT)
             .expect("agent")

@@ -718,6 +718,66 @@ pub fn apply_unit_literals(
     created
 }
 
+/// What values in parentheses construct.
+pub enum ConstructionRewrite {
+    /// A record, by its name in the module that declares it.
+    Record {
+        record: Name,
+        declared_in: Option<crate::DeclaringOrigin>,
+    },
+    /// A union's case.
+    Case(ContextualRewrite),
+}
+
+/// Rewrites every resolved [`ast::Expr::Construct`], and every [`ast::Expr::Call`] that constructs
+/// something, into the record or the case that it means.
+///
+/// <para>Each comes with the names of the fields that its values fill, in written order. The values
+/// keep their ids, and each field takes the place of its value, so the result is what lowering
+/// makes of the element that names them.</para>
+pub fn apply_constructions(
+    module: &mut PreparedModule,
+    rewrites: impl IntoIterator<Item = (ExprId, ConstructionRewrite, Vec<Name>)>,
+) {
+    let raw_module = module.raw_module_mut();
+    for (expr_id, rewrite, fields) in rewrites {
+        let (args, span) = match raw_module.expr(expr_id) {
+            ast::Expr::Construct { args, span, .. } | ast::Expr::Call { args, span, .. } => {
+                (args.clone(), *span)
+            }
+            _ => continue,
+        };
+        let properties = fields
+            .into_iter()
+            .zip(args)
+            .map(|(name, value)| ast::RecordLiteralProperty {
+                name,
+                value,
+                span: raw_module.expr_span(value),
+            })
+            .collect();
+        *raw_module.expr_mut(expr_id) = match rewrite {
+            ConstructionRewrite::Record {
+                record,
+                declared_in,
+            } => ast::Expr::RecordLiteral {
+                record,
+                properties,
+                declared_in,
+                span,
+            },
+            ConstructionRewrite::Case(case) => ast::Expr::ResolvedUnionCase {
+                union: case.union,
+                case: case.case,
+                module_identity: case.module_identity,
+                definition_id: case.definition_id,
+                properties,
+                span,
+            },
+        };
+    }
+}
+
 /// Replaces each constant expression that took a type from its site with the literal it folded to.
 ///
 /// <para>`folded` maps a constant expression, arithmetic over numeric literals only, to its value
@@ -1710,8 +1770,6 @@ fn collect_handler_rewrites_in_expr(
     rewrites: &mut Vec<PendingHandlerRewrite>,
 ) {
     match module.raw_module().expr(expr_id) {
-        // `ContextualName` and the resolved case it becomes are leaves: neither carries a
-        // sub-expression to rewrite.
         ast::Expr::StandardColor { args, .. } | ast::Expr::StandardMath { args, .. } => {
             for arg in args {
                 collect_handler_rewrites_in_expr(module, *arg, owner, rewrites);
@@ -1721,10 +1779,18 @@ fn collect_handler_rewrites_in_expr(
         | ast::Expr::Ident(_)
         | ast::Expr::SuffixedLiteral { .. }
         | ast::Expr::ContextualName { .. }
-        // A case's properties hold only the number of a literal with a unit.
-        | ast::Expr::ResolvedUnionCase { .. }
         | ast::Expr::NumericPattern { .. }
         | ast::Expr::Error(_) => {}
+        ast::Expr::Construct { args, .. } => {
+            for arg in args {
+                collect_handler_rewrites_in_expr(module, *arg, owner, rewrites);
+            }
+        }
+        ast::Expr::ResolvedUnionCase { properties, .. } => {
+            for property in properties {
+                collect_handler_rewrites_in_expr(module, property.value, owner, rewrites);
+            }
+        }
         ast::Expr::ConstraintCheck { expr, .. } => {
             collect_handler_rewrites_in_expr(module, *expr, owner, rewrites);
         }

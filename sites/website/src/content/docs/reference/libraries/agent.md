@@ -93,7 +93,7 @@ NX function computes them:
 | `Connection` (abstract) | `name`, `description?` | An external service a tool can reach. |
 | `HttpConnection` | `baseUrl` | A service reached over HTTPS. The model never sees the address. |
 | `HttpMethod` | `get`, `post`, `put`, `patch`, `delete` | `get` makes the tool read-only. |
-| `HttpParam` | `name`, `value` | One named value. The host encodes it. |
+| `HttpParam` | `name`, `value` | One named value, written `("orderId", {orderId})`. The host encodes it. |
 | `HttpArguments` | `pathParams?: HttpParam+`, `query?: HttpParam+`, `body?: object` | What an arguments function returns. |
 
 `HttpTool.arguments` is typed `<function ... />: HttpArguments`: any parameters, but the function
@@ -131,7 +131,7 @@ let lookupOrder(
   /// The order number from the customer's confirmation email.
   orderId: string
 ): HttpArguments =
-  <HttpArguments pathParams={ <HttpParam name="orderId" value={orderId} /> } />
+  <HttpArguments pathParams=("orderId", {orderId}) />
 
 /// Opens a support ticket for the customer.
 let openTicket(
@@ -284,10 +284,10 @@ export type HttpConnection extends Connection = {
 }
 
 /// One named value of an HTTP request. The host encodes the value.
-export type HttpParam = {
-  name: string   /// The parameter's name.
+export type HttpParam = (
+  name: string,  /// The parameter's name.
   value: string  /// The parameter's value, not encoded.
-}
+)
 
 /// The variable parts of one HTTP call, returned by an [HttpTool]'s `arguments` function.
 export type HttpArguments = {

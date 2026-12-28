@@ -30,10 +30,10 @@ type StopOffset = float64 where in 0.0..=1.0 units { %=0.01 }
 
 /// A color and alpha at a normalized position along a gradient.
 /// Stops must be ordered by offset; equal offsets produce sharp transitions in sequence order.
-export type GradientStop = {
-  offset: StopOffset  /// Position in [0, 1]; the last stop at an equal offset wins at that position.
-  color: Color        /// Shared sRGB color, including alpha, at this stop.
-}
+export type GradientStop = (
+  offset: StopOffset,  /// Position in [0, 1]; the last stop at an equal offset wins at that position.
+  color: Color         /// Shared sRGB color, including alpha, at this stop.
+)
 
 /// No paint, a uniform color, or a gradient in the painted element's local user units.
 /// Gradients require at least two ordered stops and extend their first/last colors beyond the
@@ -126,28 +126,19 @@ export type Stroke = {
 
 /// A local affine transform, using SVG transform conventions. Angles are in degrees;
 /// positive rotation is clockwise in the default y-down coordinate system.
-/// A matrix maps (x, y) to (a*x + c*y + e, b*x + d*y + f).
+/// Written as in SVG, `transform={translate(10, 5) rotate(45)}`, except for `matrix`, whose
+/// coefficients need their names. A matrix maps (x, y) to (a*x + c*y + e, b*x + d*y + f).
 export type Transform =
   /// Horizontal and vertical displacement in local units.
-  | translate {
-      x: float64 where finite
-      y: float64 where finite
-    }
+  | translate(x: float64 where finite, y: float64 where finite)
   /// Axis scale factors; omitted y uses x for uniform scaling.
-  | scale {
-      x: float64 where finite
-      y?: float64 where finite
-    }
+  | scale(x: float64 where finite, y?: float64 where finite)
   /// Rotation in degrees about the local pivot (cx, cy).
-  | rotate {
-      degrees: float64 where finite
-      cx: float64 where finite = 0
-      cy: float64 where finite = 0
-    }
+  | rotate(degrees: float64 where finite, cx: float64 where finite = 0, cy: float64 where finite = 0)
   /// Horizontal shear angle in degrees.
-  | skewX { degrees: float64 where finite }
+  | skewX(degrees: float64 where finite)
   /// Vertical shear angle in degrees.
-  | skewY { degrees: float64 where finite }
+  | skewY(degrees: float64 where finite)
   /// Six coefficients of an affine matrix.
   | matrix {
       a: float64 where finite
@@ -297,11 +288,12 @@ let toPeriodicRadians(degrees: float64): float64 = {
 }
 
 /// Constructs a point around a center, using clockwise degrees in y-down coordinates.
-let pointOnCircle(cx: float64, cy: float64, radius: float64, degrees: float64): Point =
-  <Point
-    x={cx + radius * math.cos(toPeriodicRadians(degrees))}
-    y={cy + radius * math.sin(toPeriodicRadians(degrees))}
-  />
+let pointOnCircle(cx: float64, cy: float64, radius: float64, degrees: float64): Point = {
+  (
+    cx + radius * math.cos(toPeriodicRadians(degrees)),
+    cy + radius * math.sin(toPeriodicRadians(degrees))
+  )
+}
 
 /// A regular polygon with pointCount equally spaced vertices around (cx, cy); produces a Polygon.
 /// Inspired by [Figma's polygon shape](https://developers.figma.com/docs/plugins/api/PolygonNode/).
@@ -547,25 +539,13 @@ let <arrowPoints
     clipPath={clipPath}
     clipRule={clipRule}
     points={
-      <Point x={x1 - uy * shaftWidth / 2.0} y={y1 + ux * shaftWidth / 2.0} />
-      <Point
-        x={x2 - headLength * ux - uy * shaftWidth / 2.0}
-        y={y2 - headLength * uy + ux * shaftWidth / 2.0}
-      />
-      <Point
-        x={x2 - headLength * ux - uy * headWidth / 2.0}
-        y={y2 - headLength * uy + ux * headWidth / 2.0}
-      />
-      <Point x={x2} y={y2} />
-      <Point
-        x={x2 - headLength * ux + uy * headWidth / 2.0}
-        y={y2 - headLength * uy - ux * headWidth / 2.0}
-      />
-      <Point
-        x={x2 - headLength * ux + uy * shaftWidth / 2.0}
-        y={y2 - headLength * uy - ux * shaftWidth / 2.0}
-      />
-      <Point x={x1 + uy * shaftWidth / 2.0} y={y1 - ux * shaftWidth / 2.0} />
+      (x1 - uy * shaftWidth / 2.0, y1 + ux * shaftWidth / 2.0)
+      (x2 - headLength * ux - uy * shaftWidth / 2.0, y2 - headLength * uy + ux * shaftWidth / 2.0)
+      (x2 - headLength * ux - uy * headWidth / 2.0, y2 - headLength * uy + ux * headWidth / 2.0)
+      (x2, y2)
+      (x2 - headLength * ux + uy * headWidth / 2.0, y2 - headLength * uy - ux * headWidth / 2.0)
+      (x2 - headLength * ux + uy * shaftWidth / 2.0, y2 - headLength * uy - ux * shaftWidth / 2.0)
+      (x1 + uy * shaftWidth / 2.0, y1 - ux * shaftWidth / 2.0)
     }
   />
 

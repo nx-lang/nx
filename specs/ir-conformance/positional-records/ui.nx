@@ -1,0 +1,33 @@
+export type Point = (x: float64, y: float64)
+export type Segment = (from: Point, to: Point = (1, 1))
+export type State = idle | busy
+export type Length = | auto | implicit px(value: float64) units { px  in=96 }
+
+export abstract type Noted = { note?: string }
+export type Stop extends Noted = (
+  offset: float32 where in 0.0..=1.0,
+  state: State = idle,
+  width?: Length
+)
+export type Transform extends Noted =
+  | none
+  | translate(x: float64 = 0, y: float64 = 0)
+  | rotate(degrees: float64, about: Point = (0, 0))
+
+/// Not exported, so a module that writes `(1, 2)` cannot name the record it means.
+type Corner = (row: int, column: int)
+export type Place = | implicit at(corner: Corner) | center
+
+export type Drawing = {
+  points: Point+
+  line?: Segment
+  stops?: Stop+
+  transform?: Transform+
+  place: Place = (0, 0)
+}
+
+export environment middle: Point = (0.5, 0.5)
+
+export let shift(p: Point, by: Point = (1, 1)): Point = { (p.x + by.x, p.y + by.y) }
+
+export external component <Button emits { Tapped { } } />

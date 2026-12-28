@@ -1,0 +1,22 @@
+{
+  "main.nx--Mover": [
+    {
+      "instances": [
+        [
+          "Mover#0",
+          [
+            "Point{x=f3ff8000000000000,y=f4004000000000000,}",
+            "Transform.rotate{degrees=f3fe0000000000000,about=Point{x=f3fe0000000000000,y=f3ff8000000000000,},}"
+          ]
+        ]
+      ],
+      "states": {
+        "[Component(0, 12)]": [
+          "Point{x=f3ff8000000000000,y=f4004000000000000,}",
+          "Transform.rotate{degrees=f3fe0000000000000,about=Point{x=f3fe0000000000000,y=f3ff8000000000000,},}"
+        ]
+      },
+      "step": null
+    }
+  ]
+}

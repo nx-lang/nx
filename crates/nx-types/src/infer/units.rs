@@ -4,7 +4,8 @@
 //! through which a site's type reaches one, as [`Type::PendingUnits`]. The binding site then walks
 //! back down with the type it expects and gives each literal its value, after which each form is
 //! typed as it would have been had the literals been written as those values. A name that no value
-//! has is pending in the same way, and the walk gives it its case; see `bare_cases.rs`.</para>
+//! has is pending in the same way, and the walk gives it its case; see `bare_cases.rs`. So are values
+//! in parentheses, which it gives their record or case; see `positional.rs`.</para>
 
 use super::{ContextualResolution, InferenceContext, UnionEntry};
 use crate::semantics::is_object_type;
@@ -119,6 +120,13 @@ impl InferenceContext<'_> {
                 self.resolve_suffixed_literal(expr, &number, &unit, span, site)
             }
             ast::Expr::Ident(_) => self.resolve_bare_name(expr, site),
+            ast::Expr::Construct { name, args, span } => match name {
+                Some(name) => self.resolve_named_values(expr, &name, &args, span, site),
+                None => self.resolve_values(expr, &args, span, site),
+            },
+            ast::Expr::Call { func, args, span } => {
+                self.resolve_named_call(expr, func, &args, span, site)
+            }
             ast::Expr::If {
                 then_branch,
                 else_branch,
@@ -295,7 +303,7 @@ impl InferenceContext<'_> {
                     constraints: Vec::new(),
                     written_out: None,
                 });
-            noted.constraints.extend(constraint.clone());
+            noted.constraints.extend(constraint);
             if written_out.is_some() {
                 noted.written_out = written_out.clone();
             }
@@ -577,8 +585,20 @@ impl InferenceContext<'_> {
             };
         }
 
-        let lhs_ty = self.infer_for_site(lhs);
-        let rhs_ty = self.infer_for_site(rhs);
+        let mut lhs_ty = self.infer_for_site(lhs);
+        let mut rhs_ty = self.infer_for_site(rhs);
+        // A record constructed by its name has a type, so it gives the other side one.
+        if lhs_ty == Type::PendingUnits && rhs_ty == Type::PendingUnits {
+            if self.has_own_type(lhs) {
+                lhs_ty = self.resolve_units(lhs, &UnitSite::Untyped);
+            } else if self.has_own_type(rhs) {
+                rhs_ty = self.resolve_units(rhs, &UnitSite::Untyped);
+            }
+        }
+        if matches!(op, BinOp::Eq | BinOp::Ne) {
+            self.hint_at_hidden_cases(lhs, &rhs_ty, None);
+            self.hint_at_hidden_cases(rhs, &lhs_ty, None);
+        }
         let lhs_site = self.operand_site(op, lhs, rhs);
         let rhs_site = self.operand_site(op, rhs, lhs);
         let lhs_ty = self.resolve_units_of(lhs, lhs_ty, &lhs_site);

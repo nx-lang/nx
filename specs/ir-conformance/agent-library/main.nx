@@ -23,7 +23,7 @@ let lookupOrder(
   /// The order number from the customer's confirmation email.
   orderId: string
 ): HttpArguments =
-  <HttpArguments pathParams={ <HttpParam name="orderId" value={orderId} /> } />
+  <HttpArguments pathParams=("orderId", {orderId}) />
 
 /// Opens a support ticket for the customer.
 let openTicket(

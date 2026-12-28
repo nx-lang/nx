@@ -302,6 +302,46 @@ pub(crate) fn in_braces(tree: &SyntaxTree, offset: usize) -> bool {
     open(tree.root(), offset) > 0
 }
 
+/// Whether the value at `offset` is one of a construction by position that is written without
+/// braces.
+pub(crate) fn in_unbraced_construction(tree: &SyntaxTree, offset: usize) -> bool {
+    let chain = ancestor_chain(tree.root(), offset);
+    let mut below = None;
+    for node in chain.iter().rev() {
+        match node.kind() {
+            SyntaxKind::CONTEXTUAL_CONSTRUCTION => {
+                let name = node.child_by_field("name").map(|name| name.span());
+                return below != name;
+            }
+            SyntaxKind::VALUES_BRACED_EXPRESSION | SyntaxKind::ELEMENTS_BRACED_EXPRESSION => {
+                return false;
+            }
+            kind if is_element(kind) => return false,
+            _ => below = Some(node.span()),
+        }
+    }
+    false
+}
+
+/// The end of each value around `offset` that is the only one in unbraced parentheses without a
+/// name, innermost first. Such parentheses are a record's only from two values on.
+pub(crate) fn only_unnamed_values(tree: &SyntaxTree, offset: usize) -> Vec<usize> {
+    let is_boundary = |kind| is_element(kind) || kind == SyntaxKind::VALUES_BRACED_EXPRESSION;
+    let chain = ancestor_chain(tree.root(), offset);
+    (chain.iter().rev())
+        .take_while(|node| !is_boundary(node.kind()))
+        .filter(|node| node.kind() == SyntaxKind::CONTEXTUAL_CONSTRUCTION)
+        .filter(|node| node.child_by_field("name").is_none())
+        .filter_map(|node| {
+            let mut values = node.children().filter(|child| !child.kind().is_comment());
+            match (values.next(), values.next()) {
+                (Some(only), None) => Some(only.end_byte()),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
 /// Whether `offset` is in a comment, a string or markup text, rather than in an element or an
 /// expression inside one.
 pub(crate) fn in_prose(tree: &SyntaxTree, offset: usize) -> bool {

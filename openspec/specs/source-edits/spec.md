@@ -51,13 +51,13 @@ requirement says below, and SHALL spell the value by its kind:
   and `let accent: Color = {blue}`, since a bare name there reads as a case, and bare inside braces
   or as a sequence item.
 
-A signed number SHALL be written only where the grammar takes one, an unbraced attribute value or `let`
-value, and a case only at an unbraced place, as a qualified case, or in place of a bare case. Whether a
-name is a case or a reference SHALL be what the source tree says. In place of a bare case in a sequence
-item or inside braces, the case SHALL be written as its bare name when no visible value has that name,
-qualified when one has and the file can name the union, and otherwise refused as `invalidValue`.
-Everywhere else in a sequence item or inside braces, where `-` reads as an operator and a bare name may be
-a reference, the service SHALL refuse the value as `invalidValue`.
+A signed number SHALL be written only where the grammar takes one, an unbraced attribute value or `let` value,
+or a value of a construction by position, braced or not, and a case only at an unbraced place, as a qualified
+case, or in place of a bare case. Whether a name is a case or a reference SHALL be what the source tree says.
+In place of a bare case in a sequence item or inside braces, the case SHALL be written as its bare name when
+no visible value has that name, qualified when one has and the file can name the union, and otherwise refused
+as `invalidValue`. Everywhere else in a sequence item or inside braces, where `-` reads as an operator and a
+bare name may be a reference, the service SHALL refuse the value as `invalidValue`.
 
 When the target is a name or an element that is the whole value of an attribute or a `let` and the
 new value is not a name, the service SHALL write the value as at an unbraced place, dropping braces
@@ -268,15 +268,17 @@ that expose it SHALL document it as unstable until a later change commits to its
 - **THEN** the two answers SHALL be equal after JSON round-trip
 
 ### Requirement: A property is added in its element's layout
-For `addProperty`, the target SHALL be an element, and the service SHALL write the attribute
-`name=value`, the value spelled as `setValue` spells it at an attribute, after the element's last
-attribute, or after its last property-list entry when it has a spread, so that the value wins, and in the
-element's layout: on the tag's line, after a space, when the element writes its
-attributes on that line or has none; on a line of its own at the indentation of the element's other
-attributes when it writes them a line each. An element of a union's case SHALL take the union's
-shared properties and its case's. The service SHALL refuse as `invalidValue` a property the element
-already writes, directly or in any branch of a property-list condition or match, one its declaration
-does not have, and a content property. A property that only a spread sets is not one the element writes. It SHALL NOT check the value against the property's type.
+For `addProperty`, the target SHALL be an element, and the service SHALL write the attribute `name=value`, the
+value spelled as `setValue` spells it at an attribute, after the element's last attribute, or after its last
+property-list entry when it has a spread, so that the value wins, and in the element's layout: on the tag's
+line, after a space, when the element writes its attributes on that line or has none; on a line of its own at
+the indentation of the element's other attributes when it writes them a line each. An element of a union's
+case SHALL take the union's shared properties and its case's. The service SHALL refuse as `invalidValue` a
+property the element already writes, directly or in any branch of a property-list condition or match, one its
+declaration does not have, and a content property. An element written by position SHALL be extended as "A
+construction by position is edited in place" says, where a content property is a value like any other. A
+property that only a spread sets is not one the element writes. It SHALL NOT check the value against the
+property's type.
 
 #### Scenario: On one line
 - **WHEN** a client adds `iced` with the boolean `true` to `<Drink code="LAT" name="Latte" />`
@@ -370,4 +372,36 @@ item.
 #### Scenario: On one line
 - **WHEN** a client removes the first item of `choices={ <Choice value="a" /> <Choice value="b" /> }`
 - **THEN** the attribute SHALL read `choices={ <Choice value="b" /> }`
+
+### Requirement: A construction by position is edited in place
+In a construction by position, the value of an attribute SHALL be a whole value for `setValue`. It SHALL be
+spelled as an attribute's value is where the construction is unbraced, and as a value inside braces is
+otherwise. There, a case that `addProperty` writes SHALL be spelled as one that takes the place of a bare
+case: as its bare name, or qualified when a visible value has that name, and refused as `invalidValue` when
+the file can't name the union.
+
+`addProperty` SHALL write a value at the end of the parentheses, after a comma where there is a value before
+it, when the property has the next position, a content property included. It SHALL otherwise refuse as
+`invalidValue`, a base's property included. `remove` of an attribute SHALL remove the last value with the
+comma before it, and SHALL refuse any other value as `notEditable`; it SHALL also refuse where the
+construction has no name and one value would be left. `move`, and `remove` of an item, SHALL take a
+construction by position as they take an element.
+
+#### Scenario: A value
+- **WHEN** a client sets `x` to `-5` in `at=(10, 20)` and in `at={(10, 20)}`
+- **THEN** the document SHALL read `at=(-5, 20)` and `at={(-5, 20)}`
+
+#### Scenario: The next field
+- **WHEN** a client adds `enabled` with `false` to `("s", "Small")` at an `Option` whose fields are `value`, `label`, `enabled` and `hint`
+- **THEN** the document SHALL read `("s", "Small", false)`
+- **AND** adding `hint` instead SHALL be refused as `invalidValue`
+
+#### Scenario: The last field
+- **WHEN** a client removes `enabled` from `("s", "Small", false)`
+- **THEN** the document SHALL read `("s", "Small")`
+- **AND** removing `label` from it SHALL be refused as `notEditable`
+
+#### Scenario: An item moves
+- **WHEN** a client moves the first item of `stops={(0, #f00) (1, #00f)}` to `1`
+- **THEN** the document SHALL read `stops={(1, #00f) (0, #f00)}`
 

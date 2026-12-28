@@ -4,7 +4,7 @@
  */
 import type { SourceDeclaration, SourceNode, SourceProperty } from "@nx-lang/language-protocol";
 
-import { attributeElement, elementProperties, type TreeIndex } from "./tree.js";
+import { attributeElement, elementName, elementProperties, isPositional, type TreeIndex } from "./tree.js";
 
 /** A hover card's content. */
 export interface Card {
@@ -81,22 +81,22 @@ function elementCard(index: TreeIndex, node: SourceNode): Card | undefined {
   if (declaration === undefined) {
     return undefined;
   }
-  const name = node.name ?? "";
+  const name = elementName(index.tree, node) ?? "";
   let doc = declaration.doc;
-  if (declaration.kind === "union" && name.includes(".")) {
+  const isCase = declaration.kind === "union" && (name.includes(".") || isPositional(node));
+  if (isCase) {
     doc = declaration.cases?.find((candidate) => candidate.name === name.slice(name.lastIndexOf(".") + 1))?.doc;
   }
   // The name titles the card; a base is all the declaration adds that the reading does not show.
   const base = declaration.bases?.[0] === undefined ? undefined : index.tree.declarations[declaration.bases[0]];
-  const card: Card = { ...withDoc(name, doc), title: true, kind: chipOf(declaration, name) };
+  const card: Card = { ...withDoc(name, doc), title: true, kind: isCase ? "case" : chipOf(declaration) };
   return base === undefined ? card : { ...card, detail: `extends ${base.name}` };
 }
 
-/** The word an element's card shows in its kind chip. */
-function chipOf(declaration: SourceDeclaration, name: string): string {
+/** The word an element's card shows in its kind chip, for one that is no union's case. */
+function chipOf(declaration: SourceDeclaration): string {
   switch (declaration.kind) {
     case "union":
-      return name.includes(".") ? "case" : "type";
     case "record":
     case "alias":
       return "type";
