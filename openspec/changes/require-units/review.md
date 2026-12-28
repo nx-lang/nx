@@ -237,12 +237,13 @@
 
 **Scope:** commit 9ce977e, the fix of RF16 to RF18.
 
-### 🟡 Fixed - RF19 The error says the module has no name for a union that it knows by an alias
+### ✅ Verified - RF19 The error says the module has no name for a union that it knows by an alias
 - **Severity:** Low
 - **Confidence:** High (tried)
 - **Evidence:** `lib.nx` has `type Len = | implicit part { value: Percentage } | percent { value: float64 } units { % }`, `type Part = Len` and `type W = { p?: Part }`, all exported. After `import { W, Part } from "./lib.nx"`, `<W p=0.3 />` reports "`Len.part` takes `%`, but this module has no name for `Len`". `<W p=<Part.part value=30% /> />` is accepted there, so the module does have a name. The same goes for `let w: Part = 0.3`, where the reader wrote the name. `case_element` looks only among the unions (`union_defs` in crates/nx-types/src/infer/implicit.rs), which hold no aliases. The delta says "by the name that the module knows the union by. Where it has no name for it, the error SHALL say so".
 - **Recommendation:** Where no union entry is found, look for an alias in scope that leads to the union, and offer the case by it. Otherwise narrow the delta to the union's own name and drop "has no name for", for example "`Len.part` takes `%`; import `Len` to write it".
 - **Fix:** Where the module has no name of its own or from an import for the union, the error uses the shortest alias in scope that leads to it, `<Part.part value=30% />`. `the_advice_names_the_case_as_the_module_can` has the case, and follows the advice. The delta says "an alias included".
+- **Verification:** Verified by trying it, against the commit before. The alias is offered as `Part2.part` (an alias of an alias), `S.Part.part`, `lib.Pub.part` and `Pub.part` (where the union itself isn't exported), `Again.part` (an alias of an imported union) and as the type of a `let`, and each such element is accepted when written. The union's own name wins over an alias, and the shortest of several is used. `Len*` and `Len?` under a name aren't offered, and `<Po.part …/>` for such a name is indeed an error. A local type of the alias's name gets "no name", and a value or a parameter of that name doesn't stop the element from working. Cyclic and broken aliases of the module itself keep their errors, once each. The messages for a case written by position or by a bare name are as before, but for the shortest name where a file has two. How the aliases are resolved has a side effect, RF22.
 
 ### 🟡 Fixed - RF20 A large number without a unit is accepted silently
 - **Severity:** Low
@@ -250,14 +251,49 @@
 - **Evidence:** Found while checking RF17, whose finding and whose new comment in `exactlyInUnit` ("Past any float's range the number is an error") assume that the checker rejects such a number. The cause is older than the fix, in the change's own `accepts` and `holds` (crates/nx-types/src/infer/units.rs). At `type R = float64 units { px }`, `1.0e23`, `1.0e30` and `1.0e999` give no error at all, and the last evaluates to `inf`. At a `float32` with units, so do `16777217.0` and `1.0e11`. `holds` refuses a whole number that isn't exact at the type, so `message` finds nothing to offer, takes the number to have an error of its own, and stays silent. A real literal has no such error: only integers and numbers with a suffix have to be exact. The requirement exempts "a number that is an error because the type can't hold it", which these are not. It is RF1's silence, for numbers that hardly anyone writes with a unit.
 - **Recommendation:** In `message`, stay silent only where the number does have an error of its own, that is an inexact integer or one outside the constraint. For a real number, name the type's units, since `1.0e23px` is an error too. Correct the comment. If it isn't worth fixing, say so in the delta.
 - **Fix:** The error is left out only where the number is outside the constraint, or is an integer that the type can't hold, which has its own error. Any other number with nothing to offer gets the type's units: "`16777217` needs a unit here; the type takes `px`". One past the range of `float64`, whose digits are gone by then, is "this number". Test `a_number_past_exact_ones_needs_a_unit_too`. The comment in `exactlyInUnit` is corrected.
+- **Verification:** Reopened: the numbers of the finding are reported, once each, also in lists, `if`, `??`, stand-ins, at a union, at types whose units have no factor 1, and beside `where finite`. Two kinds of number are left.
+  1. **`-1.0e999` loses its sign.** Lowering folds the minus into the literal, so it reaches `unsuffixed_numbers_in` as `Literal::Float(-inf)` with an empty `sign`, and `format!("{sign}1e400")` makes it positive. The constraint is then checked for +∞:
+     - At `type Neg = float64 where <= 0.0 units { px }`, `let x: Neg = -1.0e999` has no error and evaluates to `-inf`. So do `{b ?? -1.0e999}`, `{(-1.0e999) 0}` at `Neg*`, `float32 where <= 0.0`, and a union whose implicit field is a `Neg`. `-1.0e23` there is reported.
+     - At `type Pos = float64 where >= 0.0 units { px }`, `let x: Pos = -1.0e999` has two errors at the same place, `constraint-violation` ("`-inf` is outside the constraint") and `missing-unit` ("this number needs a unit here"). The commit before gave only the first, and the delta says "that error SHALL stand alone".
 
-### 🟡 Fixed - RF21 An override doesn't edit with the hints that its type's alias has
+     The new test has `-1.0e999` only at a type without a constraint. Take the sign from the value, for example `-1e400` where `value.0` is negative (no literal below a minus is negative itself), and add both types to the test.
+  2. **An integer that the type can't hold doesn't always have its own error**, as the fix says it does. At `type Size = float64 units { px }`, `{if true { 9007199254740993 } else { 1px }}` has no error and evaluates to `9007199254740992.0`. `{b ?? 9007199254740993}`, `f({if … })` and the stand-in `{2 * (b ?? 9007199254740993)}` are silent too, as are `16777217` and `3000000000` in such a stand-in for a `float32` or an `int32`. On its own or in a list the number has its error. The commit didn't change this, and the cause isn't units: `let x: float64 = {if true { 9007199254740993 } else { 1.0 }}` is silent as well. If it isn't worth fixing here, track the exactness check for branches in `specs/future.md` and correct the text of the fix.
+- **Fix:** (2) An infinite number keeps its sign, so it is checked against the constraint as it is; `a_number_past_exact_ones_needs_a_unit_too` has both types. An integer that the type can't hold is silent in a branch and after `??` at any `float64`, with units or without, so the missing exactness check is tracked in `specs/future.md` and not fixed here. That corrects the first fix's text: such an integer has its own error where it is the whole value or an item of a list.
+
+### ✅ Verified - RF21 An override doesn't edit with the hints that its type's alias has
 - **Severity:** Low
 - **Confidence:** High (tried)
 - **Evidence:** With `type Time = float64 where finite && >= 0.0 units { ms s=1000 }` and `visualizer Time = <ValueVisualizer step=50 max=500 />`, the target of `<T t=5ms />` and of `<T.Update t=5ms />` has the step 50 and the maximum 500. That of `<Box env.slow=5ms />` and of `{base with { t=5ms }}` has neither, so it steps by 1 with no maximum. `place.type` is the type written out, `float64 where finite && >= 0.0`, without the alias, so `hintsOf` finds no visualizer. Nothing invalid is written, and these places had no hints before this change either. The deltas don't say that they lack them. `@nx/design` has no such hints, so only a document's own aliases are affected.
 - **Recommendation:** Track it in `specs/future.md`, or let `place` carry the editor hints of the property's declared type.
 - **Fix:** Tracked in `specs/future.md`, as recommended: the checker's types don't have the alias's name.
+- **Verification:** Verified. "Editor Hints At Overrides" in `specs/future.md` says what is missing, where and why, and matches the finding.
 
 ## Verification Summary
 - RF16, RF17 and RF18 are verified by trying them. The tests for them pass: `unlisted_place`, all of `percentage` and the viewer's `editing.test.js` (153). `openspec validate` wasn't run again, since the command isn't installed here.
 - Three new findings are open, all Low. None writes an invalid number from Visual or rejects a correct program, and none has to hold up the merge.
+
+## New Findings Discovered During 2026-12-28 13:15 Verification
+
+**Scope:** commit 4f09c44, the fix of RF19 to RF21. Compared with a build of the commit before it.
+
+### 🟡 Fixed - RF22 A plain value at a union resolves every alias in scope, which drops errors and costs time
+- **Severity:** Low
+- **Confidence:** High (tried)
+- **Evidence:** `read_value_at_union` builds `case_element` for each plain value at a union with an implicit case, before `note_missing_unit` decides whether anything needs a unit (crates/nx-types/src/infer/implicit.rs). So this runs for correct values too, and at unions that have no units at all.
+  - **Lost errors.** Where the module has no name for the union, `visible_union_alias` resolves every alias in scope, drops what that reports and keeps the results in the cache. `type_from_type_ref_in_quietly` rolls the cache back for this reason: "A quiet resolution has to leave no trace". With `export type Pa = Len*`, `export type Many = Pa*` and `Fade` in `lib.nx`, take
+
+    ```nx
+    import { Fade, Many } from "./lib.nx"
+    let g = <Fade len=0 />
+    type R = { q?: Many }
+    ```
+
+    The commit before reports `second-occurrence-suffix` at `main.nx:3:12`. Now `main.nx` has no error, though nothing is wrong with `len=0`. The same goes for a union case's field, an action's field, a component's property and `<Range T=Many …/>`. `lib.nx` still has its own error, so no broken program passes. Aliases declared in the module aren't affected, since they are resolved first.
+  - **Time.** `visible_union_name` now goes through all of the module's type bindings and resolves each one that it passes, for each value, where a map of the unions was searched before. In a release build, a file of 4000 plain values and a plain import takes 1.08 s to check instead of 0.22 s with 800 other types in the library, and 0.35 s instead of 0.19 s with 100. None of its values needs a unit. 3000 `<g.Rectangle … fill=#0000ff/>` take 0.71 s instead of 0.57 s.
+- **Recommendation:** Work the name out only for a number that is noted as lacking its unit, or in `report_missing_units`, once per union. There every other resolution is done, so nothing is lost. Otherwise restore `resolved_type_aliases` in `visible_union_alias`, as `type_from_type_ref_in_quietly` does, and keep the name per union. Add the example above as a test.
+- **Fix:** The case is written out in `report_missing_units`, only for a number that lacks its unit in it, and the alias cache is rolled back as in `type_from_type_ref_in_quietly`. `the_advice_names_the_case_as_the_module_can` checks that `Many` keeps its error beside `len=0` and beside `len=0.3`.
+
+## Verification Summary
+- RF19 and RF21 are verified. RF20 is reopened: a negative number past the range of `float64` is taken for a positive one, and an integer that the type can't hold is still silent in a branch or after `??`.
+- One new finding, RF22, Low. Neither RF20 nor RF22 rejects a correct program.
+- `unit_literals` (38) and `percentage` (15) pass. `openspec validate` wasn't run, and neither were the viewer's tests: in the viewer only a comment changed.

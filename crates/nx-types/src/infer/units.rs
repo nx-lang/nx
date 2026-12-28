@@ -46,46 +46,25 @@ pub(super) struct UnsuffixedNumber {
     units: Vec<OfferedUnit>,
     /// The types its value has to fit.
     types: Vec<(Primitive, Interval)>,
+    /// The implicit case to write out for some of the units.
+    case: Option<CaseSite>,
 }
 
 /// A unit that is accepted where a number is written.
 #[derive(Debug)]
 struct OfferedUnit {
     unit: Unit,
-    /// How a number is written with it.
-    written: WrittenUnit,
-}
-
-/// How a number is written with a unit at the site.
-#[derive(Debug)]
-enum WrittenUnit {
-    /// With the suffix alone.
-    Suffix,
-    /// As the implicit case, since the suffix alone would be another case of the union expected.
-    Case(CaseElement),
+    /// Whether the suffix alone would be another case of the union expected, so that the number has
+    /// to be written as the implicit one.
+    is_in_case: bool,
 }
 
 /// The implicit case of a union, as a module writes it out.
-#[derive(Debug, Clone)]
-pub(super) enum CaseElement {
+enum CaseElement {
     /// The start of the element, up to the field's value.
     Start(String),
     /// The case and its union, neither of which the module has a name for.
     Unnamed { case: String, union: String },
-}
-
-impl OfferedUnit {
-    /// `number` with the unit, as source writes it there, or `None` where it has no way to.
-    fn spell(&self, number: &Decimal) -> Option<String> {
-        let suffix = &self.unit.name;
-        match &self.written {
-            WrittenUnit::Suffix => Some(format!("`{number}{suffix}`")),
-            WrittenUnit::Case(CaseElement::Start(start)) => {
-                Some(format!("`{start}{number}{suffix} />`"))
-            }
-            WrittenUnit::Case(CaseElement::Unnamed { .. }) => None,
-        }
-    }
 }
 
 /// Where an implicit case's field is, for a number written at its union.
@@ -93,24 +72,34 @@ impl OfferedUnit {
 pub(super) struct CaseSite {
     /// The units that other cases of the union list, so that a number with one is that case.
     pub(super) taken: Vec<Name>,
-    /// The implicit case, written out.
-    pub(super) element: CaseElement,
+    /// The implicit case.
+    pub(super) case: ContextualResolution,
+    /// The case's field.
+    pub(super) field: Name,
 }
 
 impl UnsuffixedNumber {
     /// The error, or `None` when the number is itself outside the constraint and no unit helps, so
-    /// that the error for its value is enough.
-    fn message(&self) -> Option<String> {
+    /// that the error for its value is enough. `element` is the implicit case written out, where a
+    /// unit has to be in it.
+    fn message(&self, element: Option<&CaseElement>) -> Option<String> {
         let Self { value, units, .. } = self;
-        let unnamed = units.iter().find_map(|offered| match &offered.written {
-            WrittenUnit::Case(CaseElement::Unnamed { case, union }) => Some((case, union)),
+        let unnamed = match element {
+            Some(CaseElement::Unnamed { case, union }) => Some((case, union)),
             _ => None,
-        });
+        };
         let mut choices = Vec::new();
         let mut offer = |number: &Decimal, offered: &OfferedUnit, keeps_value: bool| {
             if self.accepts(&number.times(&offered.unit.factor)) {
                 let note = if keeps_value { " (the same value)" } else { "" };
-                choices.extend(offered.spell(number).map(|text| format!("{text}{note}")));
+                let suffix = &offered.unit.name;
+                match element.filter(|_| offered.is_in_case) {
+                    None => choices.push(format!("`{number}{suffix}`{note}")),
+                    Some(CaseElement::Start(start)) => {
+                        choices.push(format!("`{start}{number}{suffix} />`{note}"));
+                    }
+                    Some(CaseElement::Unnamed { .. }) => {}
+                }
             }
         };
         let (keeping, others): (Vec<_>, Vec<_>) = units
@@ -474,11 +463,7 @@ impl InferenceContext<'_> {
                 }
                 Some(OfferedUnit {
                     unit: unit.clone(),
-                    written: taken_by
-                        .filter(|_| is_direct)
-                        .map_or(WrittenUnit::Suffix, |case| {
-                            WrittenUnit::Case(case.element.clone())
-                        }),
+                    is_in_case: taken_by.is_some() && is_direct,
                 })
             });
             let units: Vec<_> = offered.collect();
@@ -492,8 +477,10 @@ impl InferenceContext<'_> {
                     value,
                     units: Vec::new(),
                     types: Vec::new(),
+                    case: None,
                 });
             noted.units = units;
+            noted.case = case.cloned();
             noted.types.push(ty);
         }
     }
@@ -502,10 +489,36 @@ impl InferenceContext<'_> {
     /// known.
     pub(super) fn report_missing_units(&mut self) {
         for (number, noted) in std::mem::take(&mut self.unsuffixed_numbers) {
-            if let Some(message) = noted.message() {
+            let site = (noted.case.as_ref())
+                .filter(|_| noted.units.iter().any(|offered| offered.is_in_case));
+            let element = site.map(|site| self.case_element(site));
+            if let Some(message) = noted.message(element.as_ref()) {
                 let span = self.expr_span(number);
                 self.error("missing-unit", message, span);
             }
+        }
+    }
+
+    /// The implicit case of `site` as this module writes it out. The union may be known here only
+    /// under another name, or not at all.
+    fn case_element(&mut self, site: &CaseSite) -> CaseElement {
+        let ContextualResolution {
+            type_name,
+            member,
+            origin,
+        } = &site.case;
+        let name = match origin {
+            Some(origin) => self
+                .visible_union_name(Some(origin))
+                .or_else(|| self.visible_union_alias(origin)),
+            None => Some(type_name.clone()),
+        };
+        match name {
+            Some(name) => CaseElement::Start(format!("<{name}.{member} {}=", site.field)),
+            None => CaseElement::Unnamed {
+                case: format!("{type_name}.{member}"),
+                union: type_name.to_string(),
+            },
         }
     }
 
@@ -529,8 +542,10 @@ impl InferenceContext<'_> {
                     base != Primitive::Int32 || i32::try_from(*value).is_ok()
                 },
             )),
-            // A number that large is infinite by now, and any other that is stands for it.
+            // A number that large is infinite by now, and any other that is stands for it. A minus
+            // before a literal is part of it.
             ast::Expr::Literal(Literal::Float(value)) if value.0.is_infinite() => {
+                let sign = if value.0 < 0.0 { "-" } else { sign };
                 Some((format!("{sign}1e400"), base.is_float()))
             }
             ast::Expr::Literal(Literal::Float(value)) => {

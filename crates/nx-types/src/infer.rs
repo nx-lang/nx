@@ -9486,10 +9486,12 @@ impl<'a> InferenceContext<'a> {
     /// The shortest name of an alias, visible here, of the union declared at `origin`.
     fn visible_union_alias(&mut self, origin: &DeclaringOrigin) -> Option<Name> {
         let aliases: Vec<Name> = self.type_aliases.keys().cloned().collect();
+        // As in `type_from_type_ref_in_quietly`, this leaves no trace.
+        let resolved_before = self.resolved_type_aliases.clone();
         for alias in &aliases {
             self.resolve_alias(alias);
         }
-        aliases
+        let shortest = aliases
             .into_iter()
             .filter(|alias| {
                 matches!(
@@ -9497,7 +9499,9 @@ impl<'a> InferenceContext<'a> {
                     Some(Type::Union(union)) if union.origin() == Some(origin)
                 )
             })
-            .min_by_key(|alias| (alias.as_str().len(), alias.to_string()))
+            .min_by_key(|alias| (alias.as_str().len(), alias.to_string()));
+        self.resolved_type_aliases = resolved_before;
+        shortest
     }
 
     /// Converts a type reference, reporting a problem with the reference itself at `span`.

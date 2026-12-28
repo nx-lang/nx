@@ -2597,3 +2597,10 @@ Visual edits a number at `env.radius.md=8px`, in an `env.Update` and in `{base w
 and bounds, but without the hints (`step`, `min`, `max`, choices) that a `visualizer` gives the type's alias. The source
 tree describes such a place with the checker's type, which no longer has the alias's name. Naming the alias
 there would give the hints, and design tokens of that type could be offered in these places too.
+
+## Integers A Type Can't Hold, In A Branch
+
+`let x: float64 = 9007199254740993` is an error, since a `float64` can't hold that integer exactly. In a branch or a
+fallback, `{if big { 9007199254740993 } else { 1.0 }}` or `{b ?? 9007199254740993}`, it is rounded without a word. At a
+type with units, where a number without its unit is an error, such an integer has neither error (review RF20 of
+`require-units`).

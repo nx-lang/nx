@@ -1115,13 +1115,17 @@ fn optional_units_let_a_number_stand() {
 #[test]
 fn a_number_past_exact_ones_needs_a_unit_too() {
     let types = "type Size = float64 units { px }\ntype Small = float32 units { px }\n\
-                 type Finite = float64 where finite units { px }\n";
+                 type Finite = float64 where finite units { px }\n\
+                 type Below = float64 where <= 0.0 units { px }\n\
+                 type Above = float64 where >= 0.0 units { px }\n";
     for (ty, number, shown) in [
         ("Size", "1.0e23", "`100000000000000000000000`"),
         ("Size", "1.0e999", "this number"),
         ("Size", "-1.0e999", "this number"),
         ("Small", "16777217.0", "`16777217`"),
         ("Finite", "1.0e40", "`1.0e40`"),
+        ("Below", "-1.0e999", "this number"),
+        ("Above", "1.0e999", "this number"),
     ] {
         assert_eq!(
             reported(
@@ -1133,8 +1137,14 @@ fn a_number_past_exact_ones_needs_a_unit_too() {
         );
     }
     // Outside the constraint, that is the error.
-    let source = format!("{types}let x: Finite = 1.0e999");
-    reported(&source, "constraint-violation", "1.0e999");
+    for (ty, number) in [
+        ("Finite", "1.0e999"),
+        ("Below", "1.0e999"),
+        ("Above", "-1.0e999"),
+    ] {
+        let source = format!("{types}let x: {ty} = {number}");
+        reported(&source, "constraint-violation", number);
+    }
 }
 
 #[test]

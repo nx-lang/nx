@@ -362,6 +362,21 @@ fn the_advice_names_the_case_as_the_module_can() {
             assert_eq!(messages(&followed), [""; 0], "{followed}");
         }
     }
+    // Looking for an alias of the union doesn't take the errors of other aliases.
+    let library = "export type Some = int*\nexport type Many = Some*\n\
+                   type Len = | implicit part { value: Percentage } | percent { value: float64 } units { % }\n\
+                   export type Fade = { len?: Len }\n";
+    for len in ["0", "0.3"] {
+        let main = format!(
+            "import {{ Fade, Many }} from \"./lib.nx\"\nlet f = <Fade len={len} />\ntype R = {{ q?: Many }}"
+        );
+        let found = diagnostics_of(&[("lib.nx", library), ("main.nx", &main)]);
+        let lost = found.iter().filter(|found| {
+            found.code.as_deref() == Some("second-occurrence-suffix")
+                && found.labels[0].file.contains("main.nx")
+        });
+        assert_eq!(lost.count(), 1, "{len}: {found:#?}");
+    }
     // `250s` would be accepted, but it is another value.
     assert_eq!(
         messages("import { Hide } from \"./lib.nx\"\nlet h = <Hide wait=250 />"),
