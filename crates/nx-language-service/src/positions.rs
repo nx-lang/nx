@@ -302,6 +302,27 @@ pub(crate) fn in_braces(tree: &SyntaxTree, offset: usize) -> bool {
     open(tree.root(), offset) > 0
 }
 
+/// Whether the value at `offset` is one of a construction by position that is written without
+/// braces.
+pub(crate) fn in_unbraced_construction(tree: &SyntaxTree, offset: usize) -> bool {
+    let chain = ancestor_chain(tree.root(), offset);
+    let mut below = None;
+    for node in chain.iter().rev() {
+        match node.kind() {
+            SyntaxKind::CONTEXTUAL_CONSTRUCTION => {
+                let name = node.child_by_field("name").map(|name| name.span());
+                return below != name;
+            }
+            SyntaxKind::VALUES_BRACED_EXPRESSION | SyntaxKind::ELEMENTS_BRACED_EXPRESSION => {
+                return false;
+            }
+            kind if is_element(kind) => return false,
+            _ => below = Some(node.span()),
+        }
+    }
+    false
+}
+
 /// Whether `offset` is in a comment, a string or markup text, rather than in an element or an
 /// expression inside one.
 pub(crate) fn in_prose(tree: &SyntaxTree, offset: usize) -> bool {

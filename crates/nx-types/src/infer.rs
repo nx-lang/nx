@@ -517,7 +517,7 @@ pub struct InferenceContext<'a> {
     /// Elements whose tag named a function-typed value rather than a declared element, so the
     /// element is a call of that value with arguments bound by name.
     function_value_calls: FxHashMap<ElementId, FunctionValueCall>,
-    /// The union that each name in braces was looked up in, where it is not a case of it.
+    /// The union that each bare name was looked up in, where it is not a case of it.
     names_that_are_no_case: FxHashMap<ExprId, UnionType>,
     /// The visible binding each environment read and override resolved to, keyed by the read's
     /// expression and, for an override, by its value expression.
@@ -7263,6 +7263,9 @@ impl<'a> InferenceContext<'a> {
             // not be the same type — that is how a same-named local declaration used to stand in
             // for a foreign one.
             if !info.cases.iter().any(|case| case == name) {
+                if !allow_payload_cases {
+                    self.names_that_are_no_case.insert(expr, info.clone());
+                }
                 let suggestion = Self::closest_candidate(name, &info.cases)
                     .map(|s| format!("; did you mean `{}`?", s))
                     .unwrap_or_default();
@@ -8311,7 +8314,7 @@ impl<'a> InferenceContext<'a> {
         &self.function_value_calls
     }
 
-    /// The union that each name in braces was looked up in, where it is not a case of it.
+    /// The union that each bare name was looked up in, where it is not a case of it.
     pub(crate) fn names_that_are_no_case(&self) -> &FxHashMap<ExprId, UnionType> {
         &self.names_that_are_no_case
     }

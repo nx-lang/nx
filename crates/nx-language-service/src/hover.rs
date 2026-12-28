@@ -12,7 +12,7 @@
 
 use nx_hir::{
     ast::{Expr, TypeRef},
-    Component, Doc, Function, Item, RecordDef, RecordField, TypeAlias, UnionDef, UnitsClause,
+    Component, Doc, Function, Item, Name, RecordDef, RecordField, TypeAlias, UnionDef, UnitsClause,
 };
 use nx_types::{ImplicitCase, ResolvedDocLink, Type, UnitLiteral, UnitMeaning};
 
@@ -270,6 +270,19 @@ fn record_signature(record: &RecordDef) -> String {
         head.push_str(base.as_str());
     }
 
+    if record.positional {
+        let fields =
+            (record.properties.iter()).map(|field| (&field.name, field.optional, &field.ty));
+        let one_line = format!("{head} = ({})", field_list(fields));
+        if one_line.len() <= 72 {
+            return one_line;
+        }
+        let lines = (record.properties.iter())
+            .map(|field| format!("  {}", field_signature(field)))
+            .collect::<Vec<_>>();
+        return format!("{head} = (\n{}\n)", lines.join(",\n"));
+    }
+
     // The key clause is the body's first line, as the author writes it. A generic record's
     // parameters are declared before every field, and reading the declaration without them would
     // leave an applied type's argument unexplained.
@@ -313,6 +326,16 @@ pub(crate) fn key_clause_text(key: &nx_hir::KeyClause) -> String {
     }
 }
 
+/// Fields as they are declared in parentheses: `degrees: float64, about?: Point`.
+pub(crate) fn field_list<'a>(
+    fields: impl Iterator<Item = (&'a Name, bool, &'a TypeRef)>,
+) -> String {
+    fields
+        .map(|(name, optional, ty)| signature(name.as_str(), optional, &type_ref_display(ty)))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
 /// One record field's name and declared type: `name: string`, or `subtitle?: string`.
 ///
 /// <para>Not its default. `RecordField::default` is an `ExprId`, and turning one back into the NX
@@ -349,6 +372,16 @@ fn union_signature(union_def: &UnionDef) -> String {
             };
             if case.fields.is_empty() {
                 return format!("{implicit}{}", case.name.as_str());
+            }
+            if case.positional {
+                let fields =
+                    (case.fields.iter()).map(|field| (&field.name, field.optional, &field.ty));
+                return format!(
+                    "{implicit}{}({}){}",
+                    case.name,
+                    field_list(fields),
+                    units_suffix(case.units.as_ref())
+                );
             }
             let fields = case
                 .fields

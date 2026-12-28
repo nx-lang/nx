@@ -663,12 +663,15 @@ impl InferenceContext<'_> {
         let names: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
         if let Some(problem) = count_problem("value", &names, required, args.len()) {
             self.error("arg-count-mismatch", format!("'{shown}' {problem}"), span);
-            for arg in args {
-                self.abandon(*arg);
+            // With values missing at the end, those that are written still have their fields.
+            if args.len() > fields.len() {
+                for arg in args {
+                    self.abandon(*arg);
+                }
+                self.constructions
+                    .insert(expr, ConstructionState::Rejected(ty.clone()));
+                return ty;
             }
-            self.constructions
-                .insert(expr, ConstructionState::Rejected(ty.clone()));
-            return ty;
         }
 
         for (arg, field) in args.iter().zip(&fields) {

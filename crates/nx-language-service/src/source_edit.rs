@@ -143,7 +143,10 @@ impl WorkspaceSnapshot {
             .document(uri)
             .ok_or_else(|| SnapshotError::UnknownDocument(uri.to_string()))?;
         let tree = self.source_tree(uri)?;
-        let case_in_braces = |span, case: &str| self.case_in_braces(uri, span, case);
+        let case_in_braces = |place: CasePlace, case: &str| match place {
+            CasePlace::InPlaceOf(span) => self.case_in_braces(uri, span, case),
+            CasePlace::Added(at, before) => self.case_added_in_braces(uri, at, before, case),
+        };
         Ok(edit_tree(
             document.source(),
             &tree,
@@ -154,8 +157,17 @@ impl WorkspaceSnapshot {
     }
 }
 
-/// Writes a case in place of the bare one at a range, in braces, or `None` where it has no name.
-type CaseInBraces<'a> = &'a dyn Fn(ByteTextRange, &str) -> Option<String>;
+/// Where a case is to be written in braces.
+#[derive(Debug, Clone, Copy)]
+enum CasePlace {
+    /// In place of the bare case at the range.
+    InPlaceOf(ByteTextRange),
+    /// At the offset, where nothing is written yet, after the text that separates it.
+    Added(usize, &'static str),
+}
+
+/// Writes a case at a place in braces, or `None` where it has no name.
+type CaseInBraces<'a> = &'a dyn Fn(CasePlace, &str) -> Option<String>;
 
 /// Answers `edit` at `key` over a document's text and its source tree.
 fn edit_tree(
@@ -184,7 +196,13 @@ fn edit_tree(
         SourceEdit::SetText { text } => set_text(source, tree, at, text).map(Vec::from_iter),
         SourceEdit::Remove => remove(source, tree, at),
         SourceEdit::AddProperty { name, value } => {
-            add_property(source, tree, at, name, value).map(Vec::from_iter)
+            let node = &tree.nodes[at];
+            if node.role == SourceRole::Element && node.flags.contains(&SourceFlag::Positional) {
+                add_positional(source, tree, at, name, value, case_in_braces)
+            } else {
+                add_property(source, tree, at, name, value)
+            }
+            .map(Vec::from_iter)
         }
         SourceEdit::Move { to } => move_item(source, tree, at, *to),
     };
@@ -293,6 +311,24 @@ fn is_name(tree: &SourceTree, at: usize) -> bool {
     }
 }
 
+/// Whether the value at `at` stands where an unbraced one does: after a property's or a `let`'s `=`,
+/// or in a construction by position that stands there. An item of a sequence does not.
+fn is_unbraced_place(tree: &SourceTree, at: usize) -> bool {
+    let Some(owner) = tree.nodes[at].parent.map(|owner| owner as usize) else {
+        return false;
+    };
+    match tree.nodes[owner].role {
+        SourceRole::Declaration => true,
+        SourceRole::Attribute if tree.nodes[owner].flags.contains(&SourceFlag::Positional) => {
+            let construction = tree.nodes[owner].parent.expect("a value's construction") as usize;
+            !tree.nodes[construction].flags.contains(&SourceFlag::Braced)
+                && is_unbraced_place(tree, construction)
+        }
+        SourceRole::Attribute => true,
+        _ => false,
+    }
+}
+
 /// The braces written around the single value at `start..end`, as the bytes of the `{` and the
 /// byte after the `}`, when only blank space is between them and it.
 fn enclosing_braces(source: &str, start: usize, end: usize) -> Option<(usize, usize)> {
@@ -323,11 +359,14 @@ fn set_value(
     let Some(written) = source.get(start..end) else {
         return Err(SourceEditRefusal::NotEditable);
     };
-    let owner = parent(tree, node).map(|owner| owner.role);
     let braced = node.flags.contains(&SourceFlag::Braced);
-    // An attribute's or a `let`'s value is an unbraced place; an item of a sequence is not.
-    let place_unbraced = matches!(owner, Some(SourceRole::Attribute | SourceRole::Declaration));
+    let place_unbraced = is_unbraced_place(tree, at);
     let unbraced = place_unbraced && !braced;
+    // A minus sign reads as an operator in braces and in a sequence, except where a comma or a
+    // parenthesis comes before it.
+    let positional =
+        parent(tree, node).is_some_and(|owner| owner.flags.contains(&SourceFlag::Positional));
+    let takes_sign = unbraced || (positional && !braced);
     let is_name_value = matches!(value, SourceEditValue::Name { .. });
     // A name is written in braces where a bare name would read as a case.
     let spelled = |text: String| {
@@ -370,7 +409,7 @@ fn set_value(
             }
             // In a sequence, a minus reads as an operator and a bare name as a reference.
             let signed = matches!(value, SourceEditValue::Number { text } if text.starts_with('-'));
-            if signed || matches!(value, SourceEditValue::Case { .. }) {
+            if (signed && !takes_sign) || matches!(value, SourceEditValue::Case { .. }) {
                 return Err(SourceEditRefusal::InvalidValue);
             }
             return Ok(Some((start, end, text)));
@@ -399,13 +438,14 @@ fn set_value(
     if let (SourceRole::Case, false, SourceEditValue::Case { name }) = (node.role, unbraced, value)
     {
         let span = ByteTextRange::new(TextSize::from(start as u32), TextSize::from(end as u32));
-        let text = case_in_braces(span, name).ok_or(SourceEditRefusal::InvalidValue)?;
+        let text = case_in_braces(CasePlace::InPlaceOf(span), name)
+            .ok_or(SourceEditRefusal::InvalidValue)?;
         return Ok(Some((start, end, text)));
     }
-    // Only a value written unbraced after `=` takes a minus sign or a bare case name: in braces or
-    // in a list, `-3` is an operator and `large` a reference to a name.
+    // Only a value written unbraced takes a bare case name: in braces or in a list, `large` is a
+    // reference to a name.
     let signed = matches!(value, SourceEditValue::Number { text } if text.starts_with('-'));
-    if !unbraced && (signed || matches!(value, SourceEditValue::Case { .. })) {
+    if (signed && !takes_sign) || (!unbraced && matches!(value, SourceEditValue::Case { .. })) {
         return Err(SourceEditRefusal::InvalidValue);
     }
     Ok(Some((start, end, text)))
@@ -638,6 +678,62 @@ fn remove(source: &str, tree: &SourceTree, at: usize) -> Replacements {
     remove_attribute(source, tree, at).map(Vec::from_iter)
 }
 
+/// Removes the last value of a construction by position, with the comma before it. A construction
+/// without a name keeps two values, since one in parentheses is only grouped.
+fn remove_positional(source: &str, tree: &SourceTree, at: usize) -> Replacement {
+    let construction = tree.nodes[at]
+        .parent
+        .ok_or(SourceEditRefusal::NotEditable)? as usize;
+    let values = positional_values(tree, construction);
+    let is_named = tree.nodes[construction].name.is_some();
+    if values.last() != Some(&at) || (!is_named && values.len() <= 2) {
+        return Err(SourceEditRefusal::NotEditable);
+    }
+    let (start, end) = byte_span(&tree.nodes[at]);
+    let Some(&previous) = values.iter().rev().nth(1) else {
+        let open = opening_parenthesis(source, tree, construction)
+            .ok_or(SourceEditRefusal::NotEditable)?;
+        return Ok(Some((open + 1, end, String::new())));
+    };
+    // A comment that stands before the comma is about the value that stays.
+    let (_, previous_end) = byte_span(&tree.nodes[previous]);
+    let comma = outside_comments(tree, previous_end, start)
+        .find(|&index| source.as_bytes()[index] == b',')
+        .ok_or(SourceEditRefusal::NotEditable)?;
+    Ok(Some((comma, end, String::new())))
+}
+
+/// The attributes of the construction by position at `construction`, in order.
+fn positional_values(tree: &SourceTree, construction: usize) -> Vec<usize> {
+    (0..tree.nodes.len())
+        .filter(|&index| {
+            tree.nodes[index].parent == Some(construction as u32)
+                && tree.nodes[index].role == SourceRole::Attribute
+        })
+        .collect()
+}
+
+/// The offset of the parenthesis that opens the construction by position at `construction`.
+fn opening_parenthesis(source: &str, tree: &SourceTree, construction: usize) -> Option<usize> {
+    let (start, end) = byte_span(&tree.nodes[construction]);
+    outside_comments(tree, start, end).find(|&index| source.as_bytes()[index] == b'(')
+}
+
+/// The byte offsets from `start` to `end` that no comment holds.
+fn outside_comments(
+    tree: &SourceTree,
+    start: usize,
+    end: usize,
+) -> impl Iterator<Item = usize> + '_ {
+    (start..end).filter(|&at| {
+        !tree.nodes.iter().any(|node| {
+            let (comment_start, comment_end) = byte_span(node);
+            matches!(node.role, SourceRole::Comment | SourceRole::DocComment)
+                && (comment_start..comment_end).contains(&at)
+        })
+    })
+}
+
 /// Removes an attribute or a spread with the space before it and a line comment after it, or its whole line when
 /// it stands alone there. A comment on the line above stays: it may be about more than the attribute.
 fn remove_attribute(source: &str, tree: &SourceTree, at: usize) -> Replacement {
@@ -646,6 +742,9 @@ fn remove_attribute(source: &str, tree: &SourceTree, at: usize) -> Replacement {
         || node.flags.contains(&SourceFlag::Content)
     {
         return Err(SourceEditRefusal::NotEditable);
+    }
+    if node.flags.contains(&SourceFlag::Positional) {
+        return remove_positional(source, tree, at);
     }
     let (start, end) = byte_span(node);
     let bytes = source.as_bytes();
@@ -1011,6 +1110,48 @@ fn add_property(
         insert_at,
         format!("{newline}{indent}{attribute}"),
     )))
+}
+
+/// Adds the value of the property `name` at the end of a construction by position, where it has the
+/// next position.
+fn add_positional(
+    source: &str,
+    tree: &SourceTree,
+    at: usize,
+    name: &str,
+    value: &SourceEditValue,
+    case_in_braces: CaseInBraces<'_>,
+) -> Replacement {
+    let node = &tree.nodes[at];
+    let values = positional_values(tree, at);
+    let declared = element_properties(tree, node).and_then(|properties| {
+        properties
+            .into_iter()
+            .find(|property| property.name == name)
+    });
+    let position = declared.and_then(|property| property.position);
+    if position != Some(values.len() as u32) {
+        return Err(SourceEditRefusal::InvalidValue);
+    }
+    let (insert_at, separator) = match values.last() {
+        Some(&last) => (byte_span(&tree.nodes[last]).1, ", "),
+        None => {
+            let open =
+                opening_parenthesis(source, tree, at).ok_or(SourceEditRefusal::NotEditable)?;
+            (open + 1, "")
+        }
+    };
+    let unbraced = !node.flags.contains(&SourceFlag::Braced) && is_unbraced_place(tree, at);
+    let text = match value {
+        _ if unbraced => spell_unbraced(value)?,
+        SourceEditValue::Case { name } => {
+            spell_value(value)?;
+            case_in_braces(CasePlace::Added(insert_at, separator), name)
+                .ok_or(SourceEditRefusal::InvalidValue)?
+        }
+        _ => spell_value(value)?,
+    };
+    Ok(Some((insert_at, insert_at, format!("{separator}{text}"))))
 }
 
 /// The properties an element's declaration has: a record's, an action's or a component's, or for an

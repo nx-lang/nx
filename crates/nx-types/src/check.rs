@@ -51,7 +51,7 @@ pub struct ModuleArtifact {
     /// Elements whose tag named a function-typed value — a prop, a parameter or a `let` — so the
     /// element is a call of that value with arguments bound by name, not a declared element.
     pub function_value_calls: FxHashMap<ElementId, FunctionValueCall>,
-    /// The union that each name in braces was looked up in, where it is not a case of it.
+    /// The union that each bare name was looked up in, where it is not a case of it.
     ///
     /// <para>Each is an error, so this is only what an editor asks for: which cases could stand
     /// there.</para>

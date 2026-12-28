@@ -577,6 +577,12 @@ fn adding_defaults_over_the_repository() {
                 {
                     return None;
                 }
+                // A construction by position takes the property with the next position only.
+                if node.flags.contains(&SourceFlag::Positional)
+                    && property.position != Some(written.len() as u32)
+                {
+                    return None;
+                }
                 let default = property.default.as_deref()?;
                 let value = if default == "true" || default == "false" {
                     SourceEditValue::Boolean {
@@ -2149,4 +2155,183 @@ fn a_bare_case_in_braces_is_replaced_where_it_stands() {
         .expect("source edit");
     assert_eq!(answer.refused, Some(SourceEditRefusal::InvalidValue));
     assert_eq!(answer.edits, []);
+}
+
+const STEPS: &str = r#"type State = idle | busy
+type Base = { note?: string }
+type Step extends Base = (seconds: float64, state: State = idle, label?: string)
+type Point = (x: float64, y: float64)
+type Move = | none | to(at: Point, turn: float64 = 0) | rotate(degrees: float64 = 0)
+type Track = { steps?: Step+  first?: Step  at?: Point  moves?: Move+ }
+let named = <Track steps={(0, busy, "a") (1, idle)} first=(2, idle) at=(10, 20) moves={rotate(45) to((1, 2))} />
+let origin = { Point(1, 2) }
+"#;
+
+/// `STEPS` with one edit made.
+fn step(key: &str, change: SourceEdit) -> String {
+    edited(STEPS, &format!("named.value.{key}"), change)
+}
+
+fn no_step(key: &str, change: SourceEdit) -> Option<SourceEditRefusal> {
+    edit(STEPS, &format!("named.value.{key}"), change).refused
+}
+
+fn string_value(value: &str) -> SourceEditValue {
+    SourceEditValue::String {
+        value: value.to_string(),
+    }
+}
+
+fn number_value(text: &str) -> SourceEditValue {
+    SourceEditValue::Number {
+        text: text.to_string(),
+    }
+}
+
+#[test]
+fn a_value_written_by_position_is_set_in_place() {
+    let is = |from: &str, to: &str| STEPS.replacen(from, to, 1);
+    let set = step("at.value.x.value", number("-5"));
+    assert_eq!(set, is("at=(10, 20)", "at=(-5, 20)"));
+    let set = edited(STEPS, "origin.value.x.value", number("-5"));
+    assert_eq!(set, is("{ Point(1, 2) }", "{ Point(-5, 2) }"));
+    let set = step("steps.value[0].seconds.value", number("-1"));
+    assert_eq!(set, is("(0, busy", "(-1, busy"));
+    let set = edited(
+        &set,
+        "named.value.steps.value[0].seconds.value",
+        number("-2.5"),
+    );
+    assert_eq!(set, is("(0, busy", "(-2.5, busy"));
+    let set = step("moves.value[1].at.value.y.value", number("7"));
+    assert_eq!(set, is("to((1, 2))", "to((1, 7))"));
+
+    // A case and a name as each place writes them.
+    let set = step("first.value.state.value", case("busy"));
+    assert_eq!(set, is("first=(2, idle)", "first=(2, busy)"));
+    let set = step("steps.value[1].state.value", case("busy"));
+    assert_eq!(set, is("(1, idle)}", "(1, busy)}"));
+    let name = || SourceEdit::SetValue {
+        value: SourceEditValue::Name {
+            name: "origin.x".to_string(),
+        },
+    };
+    let set = step("at.value.x.value", name());
+    assert_eq!(set, is("at=(10, 20)", "at=({origin.x}, 20)"));
+    assert_eq!(
+        edited(&set, "named.value.at.value.x.value", number("3")),
+        is("at=(10, 20)", "at=(3, 20)")
+    );
+    let set = step("steps.value[1].seconds.value", name());
+    assert_eq!(set, is("(1, idle)}", "(origin.x, idle)}"));
+    assert_eq!(
+        edited(
+            &set,
+            "named.value.steps.value[1].seconds.value",
+            number("-3")
+        ),
+        is("(1, idle)}", "(-3, idle)}")
+    );
+}
+
+#[test]
+fn a_construction_by_position_takes_the_next_value() {
+    let is = |from: &str, to: &str| STEPS.replacen(from, to, 1);
+    let label = || add("label", string_value("b"));
+    let set = step("first.value", label());
+    assert_eq!(set, is("first=(2, idle)", "first=(2, idle, \"b\")"));
+    let set = step("steps.value[1]", label());
+    assert_eq!(set, is("(1, idle)}", "(1, idle, \"b\")}"));
+    let set = step("moves.value[1]", add("turn", number_value("-9")));
+    assert_eq!(set, is("to((1, 2))", "to((1, 2), -9)"));
+
+    // The next property only, and none that a base declares or that is written already.
+    let invalid = Some(SourceEditRefusal::InvalidValue);
+    let short = STEPS.replace("first=(2, idle)", "first={Step(2)}");
+    let refused = |property| {
+        edit(
+            &short,
+            "named.value.first.value",
+            add(property, string_value("b")),
+        )
+        .refused
+    };
+    assert_eq!(refused("label"), invalid);
+    assert_eq!(refused("note"), invalid);
+    assert_eq!(refused("seconds"), invalid);
+
+    // A case is written as its place needs it.
+    let busy = || {
+        add(
+            "state",
+            SourceEditValue::Case {
+                name: "busy".to_string(),
+            },
+        )
+    };
+    let added = |source: &str| edited(source, "named.value.first.value", busy());
+    assert_eq!(added(&short), short.replace("{Step(2)}", "{Step(2, busy)}"));
+    let hidden = format!("let busy = 1\n{short}");
+    assert_eq!(
+        added(&hidden),
+        hidden.replace("{Step(2)}", "{Step(2, State.busy)}")
+    );
+
+    // The first value of a name's empty parentheses.
+    let empty = STEPS.replace("rotate(45)", "rotate()");
+    let key = "named.value.moves.value[0]";
+    assert_eq!(
+        edited(&empty, key, add("degrees", number_value("45"))),
+        STEPS
+    );
+}
+
+#[test]
+fn the_last_value_of_a_construction_by_position_is_removed() {
+    let is = |from: &str, to: &str| STEPS.replacen(from, to, 1);
+    let not_editable = Some(SourceEditRefusal::NotEditable);
+    let set = step("steps.value[0].label", SourceEdit::Remove);
+    assert_eq!(set, is("(0, busy, \"a\")", "(0, busy)"));
+    assert_eq!(
+        no_step("steps.value[0].state", SourceEdit::Remove),
+        not_editable
+    );
+    let set = step("moves.value[0].degrees", SourceEdit::Remove);
+    assert_eq!(set, is("rotate(45)", "rotate()"));
+
+    // One value in parentheses would only be grouped.
+    assert_eq!(
+        no_step("first.value.state", SourceEdit::Remove),
+        not_editable
+    );
+    let named = STEPS.replace("first=(2, idle)", "first={Step(2, idle)}");
+    assert_eq!(
+        edited(&named, "named.value.first.value.state", SourceEdit::Remove),
+        named.replace("(2, idle)", "(2)")
+    );
+
+    // The comma that is removed isn't one in a comment.
+    let lines = STEPS.replace(
+        "first=(2, idle)",
+        "first={Step(\n    2 // two, or so\n    , idle\n  )}",
+    );
+    assert_eq!(
+        edited(&lines, "named.value.first.value.state", SourceEdit::Remove),
+        lines.replace("    , idle\n", "    \n")
+    );
+}
+
+#[test]
+fn a_construction_by_position_moves_and_is_removed_as_an_item() {
+    let is = |from: &str, to: &str| STEPS.replacen(from, to, 1);
+    let set = step("steps.value[0]", SourceEdit::Move { to: 1 });
+    assert_eq!(
+        set,
+        is(
+            "{(0, busy, \"a\") (1, idle)}",
+            "{(1, idle) (0, busy, \"a\")}"
+        )
+    );
+    let set = step("moves.value[1]", SourceEdit::Remove);
+    assert_eq!(set, is(" to((1, 2))}", "}"));
 }
