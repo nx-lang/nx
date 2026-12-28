@@ -56,9 +56,9 @@ match the first union. Such a suggestion SHALL say that it fits as a plain value
 union both ways SHALL be suggested for it once, as one of the union's.
 
 #### Scenario: A user alias of a token type
-- **WHEN** a document declares `type ButtonGap = Spacing` and `let gap: ButtonGap = 6`
+- **WHEN** a document declares `type ButtonGap = Spacing` and `let gap: ButtonGap = 6px`
 - **THEN** `gap` SHALL be suggested for a property typed `Spacing`
-- **AND** a `let tight: Spacing = 2` SHALL NOT be suggested for a property typed `ButtonGap`
+- **AND** a `let tight: Spacing = 2px` SHALL NOT be suggested for a property typed `ButtonGap`
 
 #### Scenario: An untyped color
 - **WHEN** a document declares `let brandRed = #e11d48`

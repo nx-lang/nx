@@ -314,7 +314,7 @@ value as one with a format does. The values SHALL round-trip through JSON withou
 
 #### Scenario: A number's hints and choices
 - **WHEN** a client asks with `visualizers` for the source tree of a document that constructs
-  `<Card padding=8 />`, where `Card.padding` is typed `Spacing`, hinted `min=0 max=64`
+  `<Card padding=8px />`, where `Card.padding` is typed `Spacing`, hinted `min=0 max=64`
   with the choices `<ValueChoice value=4 label="sm" />` and `<ValueChoice value=8 label="md" />`
 - **THEN** the `properties` entry for `padding` in `Card`'s `visualizer` value SHALL carry an `editor`
   value with the minimum `0`, the maximum `64`, and the choices `4` labeled `sm` and
@@ -400,7 +400,7 @@ The entries SHALL be listed in the order the value-suggestions capability gives.
 
 #### Scenario: Asking for suggestions
 - **WHEN** a client asks with `suggestions` for the source tree of a document that imports
-  `@nx/design` and constructs `<Card padding=8 />`, where `Card.padding` is typed `Spacing`
+  `@nx/design` and constructs `<Card padding=8px />`, where `Card.padding` is typed `Spacing`
 - **THEN** `Card`'s `padding` property SHALL carry a suggestion key
 - **AND** the suggestions with that key SHALL include `env.space.md` with the type `Spacing`
 
@@ -427,11 +427,22 @@ with the case's `name` and its `description`. A union whose visualizer gives no 
 A suffixed literal's node SHALL carry its text as written, with its suffix and the factor or
 fraction it scales by where its site is numeric. A union site's suffixed literal SHALL remain one
 literal node and SHALL carry the case it selects. An alias, a union case or a property whose type has units SHALL list
-them in the declaration table.
+them in the declaration table, and SHALL say where they are optional. An attribute's value that is expected to have such a
+type SHALL carry the type, its bounds and its units itself where no declaration that the tree refers to lists the property:
+one that overrides an environment value, or in the braces of a `with`.
 
 #### Scenario: A duration
 - **WHEN** a document writes `duration=1.5s` at a `Duration` site
 - **THEN** its node SHALL carry the value `1.5s`, the suffix `s` and the factor 1000
+
+#### Scenario: Optional or not
+- **WHEN** a document constructs an element whose `delay` is typed `Duration` and whose `opacity` is typed `Opacity`, with `optional units`
+- **THEN** both properties SHALL list their units, and only `opacity` SHALL say that they are optional
+
+#### Scenario: An override
+- **WHEN** a document writes `<Card env.radius.md=8px />`, where `radius.md` is typed `Radius`
+- **THEN** the literal's node SHALL carry the type's unit `px`, and so SHALL `9px` in `{base with { pad=9px }}`
+- **AND** the literal of `<Card pad=8px />` SHALL NOT, since the entry of `Card` lists `pad`
 
 ### Requirement: Implicit cases are described
 A union's declaration SHALL say which of its cases is implicit, if any, and describe the field a plain

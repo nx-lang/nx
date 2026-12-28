@@ -829,7 +829,7 @@ to draw a row.
   source line below the one before
 
 #### Scenario: A narrow pane keeps the structure
-- **WHEN** the pane holding `<Text x=250 y=165 fontSize=18>NX graphics</Text>` is narrowed until
+- **WHEN** the pane holding `<Text x=250 y=165 fontSize=18px>NX graphics</Text>` is narrowed until
   its text does not fit
 - **THEN** Text SHALL still read as one row, its text cut and faded, and nothing SHALL wrap
 
@@ -879,7 +879,7 @@ edited in place SHALL select its property.
 - **THEN** its row SHALL read its icon, `Button` and `Save changes`, and not `primary`
 
 #### Scenario: Text content names the row
-- **WHEN** a document writes `<Text x=250 y=165 fontSize=18>` and `NX graphics` on its own line before `</Text>`
+- **WHEN** a document writes `<Text x=250 y=165 fontSize=18px>` and `NX graphics` on its own line before `</Text>`
 - **THEN** Text's row SHALL read `NX graphics` after its name, with no closing tag and no font
   size, and its inspector SHALL show `NX graphics` as its first field
 
@@ -1159,9 +1159,9 @@ default, the popover's foot SHALL read, quieter, `Values shown are defaults, bef
 row announced.
 
 #### Scenario: Spacing for a padding
-- **WHEN** a Card typed with `padding: Spacing = 16` writes `padding=8` in a document that imports
+- **WHEN** a Card typed with `padding: Spacing = 16px` writes `padding=8px` in a document that imports
   `@nx/design`, and the reader opens the named-values popover of `Padding`
-- **THEN** the popover SHALL read `Default 16`, then under `Environment` `space.none` through
+- **THEN** the popover SHALL read `Default 16px`, then under `Environment` `space.none` through
   `space.xxxl`, each with its number, and no `radius` row
 
 #### Scenario: Colors with their swatches
@@ -1248,16 +1248,16 @@ NOT offer it either, since a bare case name there is the union's own.
 #### Scenario: Back to a plain number
 - **WHEN** a Card writes `padding={env.space.md}`, whose preview is `12`, and the reader chooses
   Replace with value in the token's menu, types `14` and presses Enter
-- **THEN** the element SHALL fire `nx-edit` setting the number `14`
+- **THEN** the element SHALL fire `nx-edit` setting the number `14px`
 
 #### Scenario: A spacing token at a union
 - **WHEN** a Box writes `gap={env.space.md}`, `gap` typed `Gap` with `implicit step { value: Spacing }`, and
   the reader chooses Replace with value, types `14` and presses Enter
-- **THEN** the element SHALL fire `nx-edit` setting the number `14`
+- **THEN** the element SHALL fire `nx-edit` setting the number `14px`
 
 #### Scenario: Two implicit cases
 - **WHEN** a Box writes `padding={two}`, `padding` typed `Insets` with `implicit all { size: Gap }`, and
-  `let two: Gap = 2`
+  `let two: Gap = 2px`
 - **THEN** the token's menu SHALL NOT offer Replace with value
 
 #### Scenario: A case of the field's own type
@@ -1475,6 +1475,16 @@ edit SHALL write the same suffix back. The author MAY type another suffix the ty
 source tree lists them; the editor SHALL NOT commit one it does not, `%` at a number type without
 units included.
 
+At a type whose units are not optional, or a union whose implicit case's field has such a type, the editor SHALL use the
+type's usual unit where the value has none: the unit with the factor 1, or else the first in the list. A property that
+isn't set and has no default with a suffix, and a name replaced with a value, SHALL show it beside the field, and a number
+typed there SHALL be written with it. A visualizer's choice SHALL be converted to the suffix that the value has, or else to
+the usual unit, and SHALL NOT be offered where that can't be written exactly. A plain number already in the source SHALL open
+as the same value in the usual unit, where that can be written exactly, and as it is otherwise, and the source SHALL
+change only when the reader changes the value. The editor SHALL NOT commit a number other than 0 without a unit there.
+At a union where another case lists the usual unit, which would select that case, a number SHALL be edited as written
+instead.
+
 At a numeric site, bounds and the `min`, `max` and `step` hints SHALL be divided by the suffix's
 factor, and notes SHALL be in the written unit. With no `step` hint, the step SHALL be derived as "A
 number's editor keeps within its constraint" says, from the converted range, and SHALL be 1 where that
@@ -1496,11 +1506,36 @@ gives none. At a union site the case's field supplies the bounds.
 - **WHEN** a `Duration` is hinted `step=100` and the author steps up `1.5s`
 - **THEN** the source SHALL read `1.6s`
 
+#### Scenario: Filling in a property
+- **WHEN** the reader adds `padding`, typed `Spacing`, and types `12`
+- **THEN** the source SHALL read `padding=12px`, and typing `1.5s` at an unset `Duration` SHALL write `1.5s`
+
+#### Scenario: A number that lacks its unit
+- **WHEN** the reader opens `discount=0.2` at a `Percentage`
+- **THEN** the field SHALL show `20` beside `%`, and typing `30` SHALL write `discount=30%`
+- **AND** closing the field without a change SHALL leave the source as it was
+
+#### Scenario: An override
+- **WHEN** the reader types `12` at `<Card env.radius.md=8px />`, where `radius.md` is typed `Radius` with the unit `px`
+- **THEN** the source SHALL read `env.radius.md=12px`, and the same SHALL hold for a number in the braces of a `with`
+
+#### Scenario: Optional units
+- **WHEN** the reader adds `opacity`, whose units are optional, and types `0.5`
+- **THEN** the source SHALL read `opacity=0.5`
+
+#### Scenario: A choice
+- **WHEN** a `Percentage` property is hinted `<ValueChoice value=0.5 label="Half" />` and the reader chooses `Half`
+- **THEN** the source SHALL hold `50%`
+
+#### Scenario: A union where the unit is another case
+- **WHEN** the reader opens `0.2` at `type Len = | implicit part { value: Percentage } | percent { value: float64 } units { % }` and types `0.3`
+- **THEN** the source SHALL hold `0.3`, which the checker reports, and not `0.3%`, which is `Len.percent`
+
 ### Requirement: A plain value at a union is edited as written
 At a property whose type is a union with an implicit case, a literal read as that case SHALL open the
 editor its own kind has: the number editor, the color picker or the text editor. A number's bounds and
 step SHALL be those of the case's field, and one written without a suffix SHALL be written back without
-one. The author MAY type a suffix the site accepts, and the editor SHALL then write it. A suffixed
+one, except where the field needs a unit, as "The number editor keeps a suffix" says. The author MAY type a suffix the site accepts, and the editor SHALL then write it. A suffixed
 literal SHALL keep its suffix, as in "The number editor keeps a suffix", with the bounds of the
 numeric field its number ends up in.
 
@@ -1523,6 +1558,10 @@ numeric field its number ends up in.
 #### Scenario: A color at a paint
 - **WHEN** the reader clicks the color in `fill=#f00`
 - **THEN** the color picker SHALL open, and a picked color SHALL be written as a color
+
+#### Scenario: A field that needs a unit
+- **WHEN** the reader opens `hide=250` at that `Hide.after` and types `300`
+- **THEN** the source SHALL read `hide=300ms`
 
 ### Requirement: A spread reads as one line among an element's properties
 An element's inspector SHALL show a spread as a line of its own, in its place among the properties, as `...`

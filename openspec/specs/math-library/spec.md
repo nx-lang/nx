@@ -3,9 +3,7 @@
 ## Purpose
 
 Provides a small pure mathematical standard library with predictable float64 behavior for NX graphics, charts, layout calculations and general authored computations.
-
 ## Requirements
-
 ### Requirement: Math is an imported unstable float64 library
 The system SHALL provide unstable `@nx/math` with float64 pi and tau constants and these float64-returning functions: sin(x), cos(x), tan(x), asin(x), acos(x), atan(x), atan2(y,x), sqrt(x), hypot(x,y), abs(x), sign(x), min(a,b), max(a,b), clamp(value,min,max), floor(x), ceil(x), round(x), roundTiesToEven(x), trunc(x), degreesToRadians(x), radiansToDegrees(x), and lerp(a,b,t). All parameters SHALL be float64 and follow existing numeric conversion rules. Trigonometric input/output angles SHALL be radians. pi and tau SHALL be nearest-binary64 pi and 2*pi. Names SHALL require import and SHALL NOT become reserved global identifiers.
 
@@ -75,9 +73,10 @@ The Rust and TypeScript IR runtimes, supported legacy evaluation path and execut
 - **AND** passing only by agreement between two implementations SHALL NOT replace independent reference checks
 
 ### Requirement: The position of `lerp` takes a percentage
-The parameter `t` of `lerp` SHALL have a type that declares `units { %=0.01 }`. No other parameter of the
+The parameter `t` of `lerp` SHALL have a type that declares `optional units { %=0.01 }`. No other parameter of the
 library SHALL declare units.
 
 #### Scenario: Halfway
 - **WHEN** a file imports `@nx/math` as `m` and evaluates `m.lerp(10, 20, 50%)`
 - **THEN** it SHALL equal `m.lerp(10, 20, 0.5)`
+
