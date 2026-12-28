@@ -33,10 +33,11 @@ mod with;
 pub use source_edit::{SourceEdit, SourceEditAnswer, SourceEditRefusal, SourceEditValue, TextEdit};
 pub use source_tree::{
     SourceBounds, SourceCase, SourceCaseVisualizer, SourceChoice, SourceDeclaration,
-    SourceDeclarationKind, SourceEditorHints, SourceFlag, SourceNode, SourceNumber, SourcePreview,
-    SourcePreviewKind, SourcePreviewVisualizer, SourceProperty, SourcePropertyVisualizer,
-    SourceRole, SourceSuggestion, SourceSuggestionGroup, SourceSuggestionGroupKind, SourceTree,
-    SourceTreeOptions, SourceTreeVisualizers, SourceUnit, SourceVisualizer,
+    SourceDeclarationKind, SourceEditorHints, SourceFlag, SourceNode, SourceNumber, SourcePlace,
+    SourcePreview, SourcePreviewKind, SourcePreviewVisualizer, SourceProperty,
+    SourcePropertyVisualizer, SourceRole, SourceSuggestion, SourceSuggestionGroup,
+    SourceSuggestionGroupKind, SourceTree, SourceTreeOptions, SourceTreeVisualizers, SourceUnit,
+    SourceVisualizer,
 };
 
 use nx_hir::{
@@ -2418,6 +2419,11 @@ impl ModuleAnalysis {
     /// What the number with a unit lowered as `id` means at its site.
     fn unit_literal(&self, id: nx_hir::ExprId) -> Option<&nx_types::UnitLiteral> {
         self.artifact().unit_literals.get(&id)
+    }
+
+    /// The number type expected of the value lowered as `id`, where one with units is.
+    fn unit_site(&self, id: nx_hir::ExprId) -> Option<&nx_types::Type> {
+        self.artifact().unit_sites.get(&id)
     }
 
     /// The implicit case the value lowered as `id` is read as.

@@ -73,6 +73,9 @@ pub struct ModuleArtifact {
     /// <para>After checking, such a literal is the number or the union case it means, so this is
     /// what tells an editor its unit and the type that gave it a meaning.</para>
     pub unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    /// The number type expected of each value that is written where one with units is, for an
+    /// editor of the value.
+    pub unit_sites: FxHashMap<ExprId, Type>,
     /// What each construction by position constructs: `(10, 20)`, `Point(10, 20)` or `rotate(45)`.
     ///
     /// <para>After checking, it is the record or the case with its fields named, so this is what
@@ -449,6 +452,7 @@ struct CheckedModule {
     override_bindings: FxHashMap<ExprId, Name>,
     with_sites: FxHashMap<ExprId, crate::infer::WithSite>,
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    unit_sites: FxHashMap<ExprId, Type>,
     constructions: FxHashMap<ExprId, Construction>,
     props_reads: FxHashMap<ExprId, Name>,
     props_values: FxHashMap<ExprId, Vec<(Name, Type)>>,
@@ -496,6 +500,7 @@ impl CheckedModule {
         let override_bindings = ctx.override_bindings().clone();
         let with_sites = ctx.with_sites().clone();
         let unit_literals = ctx.unit_literals().clone();
+        let unit_sites = ctx.unit_sites().clone();
         let constructions = ctx.constructions();
         let props_reads = ctx.props_reads().clone();
         let props_values = ctx.props_values().clone();
@@ -525,6 +530,7 @@ impl CheckedModule {
             override_bindings,
             with_sites,
             unit_literals,
+            unit_sites,
             constructions,
             props_reads,
             props_values,
@@ -572,6 +578,7 @@ fn finish_module(
         override_bindings,
         with_sites,
         mut unit_literals,
+        unit_sites,
         mut constructions,
         props_reads,
         props_values,
@@ -895,6 +902,7 @@ fn finish_module(
         function_value_calls,
         names_that_are_no_case,
         unit_literals,
+        unit_sites,
         constructions,
         spreads: spread_sites,
         implicit_cases: written_cases,
@@ -1073,6 +1081,7 @@ fn module_artifact(
         function_value_calls: FxHashMap::default(),
         names_that_are_no_case: FxHashMap::default(),
         unit_literals: FxHashMap::default(),
+        unit_sites: FxHashMap::default(),
         constructions: FxHashMap::default(),
         spreads: FxHashMap::default(),
         implicit_cases: FxHashMap::default(),

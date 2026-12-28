@@ -155,6 +155,11 @@ pub struct SourceNode {
     /// a case of another union, which `name` and `declaration` then say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub implicit_case: Option<SourceImplicitCase>,
+    /// The number type with units that is expected of an attribute's value, or of the items of its
+    /// list, where no declaration that the tree refers to lists the property: at `env.radius.md`, in
+    /// an `env.Update` and in the braces of a `with`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<SourcePlace>,
     /// The text type of a typed body, as `markdown` in `<Note:markdown>`, on the element and on
     /// each run of its text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -572,6 +577,23 @@ pub struct SourceProperty {
     pub suggestion_key: Option<String>,
 }
 
+/// The number type with units that a value is expected to have.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourcePlace {
+    /// The type spelled in NX.
+    #[serde(rename = "type")]
+    pub ty: String,
+    /// The bounds of the type's constraint, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bounds: Option<SourceBounds>,
+    /// The type's units.
+    pub units: Vec<SourceUnit>,
+    /// Present and `true` only where those units are optional, so that a plain number may be written.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub units_optional: Option<bool>,
+}
+
 /// The implicit case a plain value is read as.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -854,6 +876,7 @@ impl<'a> TreeBuilder<'a> {
             suffix: None,
             factor: None,
             implicit_case: None,
+            place: None,
             text_type: None,
             ty: None,
             declaration: None,
@@ -877,8 +900,54 @@ impl<'a> TreeBuilder<'a> {
     ) -> usize {
         let index = self.push(role, node.span(), parent, segment);
         self.nodes[index].ty = self.type_at(node.span());
+        if self.is_unlisted_value(parent) {
+            self.nodes[index].place = self.unit_place(node.span());
+        }
         self.nodes[index].flags.extend_from_slice(flags);
         index
+    }
+
+    /// Whether an expression under `parent` is the value of an attribute that no declaration lists as
+    /// a property: one of an environment value, or in the braces of a `with`.
+    fn is_unlisted_value(&self, parent: Option<usize>) -> bool {
+        let Some(attribute) = parent
+            .map(|parent| &self.nodes[parent])
+            .filter(|node| node.role == SourceRole::Attribute)
+        else {
+            return false;
+        };
+        if (attribute.name.as_deref()).is_some_and(|name| name.contains('.')) {
+            return true;
+        }
+        let mut owner = attribute.parent;
+        while let Some(node) = owner.map(|owner| &self.nodes[owner as usize]) {
+            match node.role {
+                SourceRole::Condition | SourceRole::Match | SourceRole::MatchArm => {
+                    owner = node.parent;
+                }
+                SourceRole::Element => return node.declaration.is_none(),
+                _ => break,
+            }
+        }
+        true
+    }
+
+    /// The number type with units that the value written at exactly `span` is expected to have.
+    fn unit_place(&self, span: ByteTextRange) -> Option<SourcePlace> {
+        let analysis = self.analysis.as_ref()?;
+        let ty = analysis.unit_site(self.expr_at(span)?)?;
+        let units = ty.units();
+        Some(SourcePlace {
+            ty: ty.to_string(),
+            bounds: ty.constraint().map(|(_, interval)| source_bounds(interval)),
+            units: (units.iter())
+                .map(|unit| SourceUnit {
+                    name: unit.name.to_string(),
+                    factor: SourceNumber(unit.factor.to_f64()),
+                })
+                .collect(),
+            units_optional: (!units.is_required()).then_some(true),
+        })
     }
 
     /// Joins the segments into keys and returns the nodes and the table.
@@ -3549,15 +3618,19 @@ fn type_bounds(
     depth: usize,
 ) -> Option<SourceBounds> {
     let (_, interval) = type_interval(workspace, module, ty, depth)?;
+    Some(source_bounds(interval))
+}
+
+fn source_bounds(interval: nx_hir::ast::Interval) -> SourceBounds {
     let end = |end: Option<nx_hir::ast::IntervalEnd>| end.map(|end| SourceNumber(end.value.0));
     let exclusive =
         |end: Option<nx_hir::ast::IntervalEnd>| end.filter(|end| end.exclusive).map(|_| true);
-    Some(SourceBounds {
+    SourceBounds {
         min: end(interval.low),
         max: end(interval.high),
         min_exclusive: exclusive(interval.low),
         max_exclusive: exclusive(interval.high),
-    })
+    }
 }
 
 /// The field a plain value fills when `case`, of the union at `union`, is implicit, with the module

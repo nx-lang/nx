@@ -213,8 +213,8 @@ function numberUnits(
   return accepted.size === 0 ? undefined : accepted;
 }
 
-/** What a number's place declares about units: a property, an alias or a `let`. */
-type UnitsPlace = Pick<SourceProperty, "units" | "unitsOptional">;
+/** What a number's place, a property, an alias or a `let`, declares about its units and bounds. */
+type UnitsPlace = Pick<SourceProperty, "units" | "unitsOptional" | "bounds">;
 
 /**
  * The unit a plain number needs at `place`, or, at a `union`, in the field of its implicit case: the
@@ -249,6 +249,10 @@ export function exactlyInUnit(text: string, factor: number): string | undefined 
   if (unit.digits === 0n) {
     return undefined;
   }
+  // Past any float's range the number is an error, and writing it out could take gigabytes.
+  if (Math.abs(value.exponent) > MOST_ZEROS) {
+    return undefined;
+  }
   let { digits } = value;
   let exponent = value.exponent - unit.exponent;
   while (digits % unit.digits !== 0n) {
@@ -268,6 +272,9 @@ export function exactlyInUnit(text: string, factor: number): string | undefined 
 
 /** The most decimals a converted number is written with, past which no one wrote the value. */
 const MOST_DECIMALS = 15;
+
+/** The largest power of ten a number is written out from. */
+const MOST_ZEROS = 400;
 
 /** `text`, a number, as a whole number times a power of ten. */
 function decimalOf(text: string): { digits: bigint; exponent: number } {
@@ -674,6 +681,9 @@ function isPlainRun(index: TreeIndex, at: number): boolean {
 function declaredType(index: TreeIndex, at: number): string | undefined {
   const { tree } = index;
   const node = tree.nodes[at]!;
+  if (node.place !== undefined) {
+    return node.place.type;
+  }
   const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
   switch (owner?.role) {
     case "attribute": {
@@ -700,9 +710,12 @@ function declaredType(index: TreeIndex, at: number): string | undefined {
  * What the place of the whole value at `at` declares: its property, its `let`, or for an item, its
  * list's. It gives the bounds its type's constraint puts on the value and the units the type takes.
  */
-function placeOf(index: TreeIndex, at: number): SourceProperty | SourceDeclaration | undefined {
+function placeOf(index: TreeIndex, at: number): UnitsPlace | undefined {
   const { tree } = index;
   const node = tree.nodes[at]!;
+  if (node.place !== undefined) {
+    return node.place;
+  }
   const owner = node.parent === undefined ? undefined : tree.nodes[node.parent];
   switch (owner?.role) {
     case "attribute": {

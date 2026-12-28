@@ -5,7 +5,7 @@
 //! the branches and items of an expression, and each value it reaches is kept, read as the case, or
 //! reported on its own. What was read as the case is recorded for the rewrite after checking.</para>
 
-use super::units::CaseSite;
+use super::units::{CaseElement, CaseSite};
 use super::{
     occurrence_operand_hint, ConstraintCheckSite, ContextualResolution, InferenceContext,
     UnionEntry, UnitSite,
@@ -189,6 +189,29 @@ impl InferenceContext<'_> {
             return Err(format!("has `{}`, a `{}`", field.name, field.ty));
         }
         Ok(field)
+    }
+
+    /// The implicit case of `site` as this module writes it out. The union may be known here only
+    /// under an import's alias, or not at all.
+    fn case_element(&self, site: &ImplicitSite) -> CaseElement {
+        let ContextualResolution {
+            type_name,
+            member,
+            origin,
+        } = &site.case;
+        let name = self
+            .union_defs
+            .iter()
+            .filter(|(_, entry)| entry.origin == *origin)
+            .map(|(name, _)| name.as_str())
+            .min_by_key(|name| (name.len(), *name));
+        match name {
+            Some(name) => CaseElement::Start(format!("<{name}.{member} {}=", site.field)),
+            None => CaseElement::Unnamed {
+                case: format!("{type_name}.{member}"),
+                union: type_name.to_string(),
+            },
+        }
     }
 
     /// Reports each implicit case of this module that no plain value could be read as.
@@ -462,7 +485,7 @@ impl InferenceContext<'_> {
         }
         let case = CaseSite {
             taken: self.units_of_other_cases(site),
-            element: format!("<{} {}=", site.case_name(), site.field),
+            element: self.case_element(site),
         };
         self.note_missing_unit(expr, &site.field_ty, Some(&case));
 

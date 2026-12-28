@@ -177,3 +177,55 @@
 
 ## Verification Summary
 - RF1 to RF12 are verified, and `openspec validate --strict` passes. Three new findings are open. RF13 should be fixed before implementation, since the spec then contradicts "Suffixes work beside operators". RF14 and RF15 are short edits. Open question 1 (RF6) is still the owner's to answer.
+
+## New Findings Discovered During 2026-12-28 Implementation Review
+
+**Reviewed code:** `git diff origin/main...HEAD` (94c3a6b..006d8b7) without the regenerated corpus, parser and runtime image: crates/nx-syntax, nx-hir, nx-types, nx-program/src/std, nx-language-service/src/source_tree.rs, packages/language-protocol, packages/viewer, examples, sites/website docs, specs/future.md.
+
+**How it was checked:** about 90 small programs through `nxlang run` and `nxlang codegen`, the viewer driven in jsdom from its own test build, the tests of nx-types and nx-syntax for units, implicit cases and queries, the viewer's editing tests, and the website's code block check.
+
+### 🟡 Fixed - RF16 Visual can't edit a number with its unit at an environment override or in `with { … }`
+- **Severity:** High
+- **Confidence:** High (tried)
+- **Evidence:** The unit is now required at `env.radius.md=8px`, but the viewer doesn't know the type of that place, so it refuses the unit. Opening the value and typing `12`:
+
+  | Written | Result |
+  | --- | --- |
+  | `<Card pad=5px />` | `12px` |
+  | `<RadiusScale.Update md=8px />` | `12px` |
+  | `<C env.radius.md=8px />`, `provide env.radius.md=7px { … }` | nothing committed, "Not a number" |
+  | `<env.Update radius.md=8px font.size.md=9px />` | nothing committed, "Not a number" |
+  | `<Card.Update inner.pad=7px />`, `{ base with { pad = 9px } }` | nothing committed, "Not a number" |
+  | `<C env.space.md=6 />` | commits `12`, which is a `missing-unit` error |
+
+  The field shows `8` beside `px`, so `12` becomes `12px`, and `numberProblem` rejects it because `target.units` is undefined (packages/viewer/src/editors.ts, first check). `placeOf` and `declaredType` look for the attribute's name, `env.radius.md` or `radius.md`, among the element's own properties (packages/viewer/src/edit.ts), and an update block is no element. Stepping and scrubbing fail the same way.
+
+  The lookup is older than this change, but until now these places were written as plain numbers, which Visual could edit. Overriding spacing, radii, font sizes and durations is the main use of `@nx/design`, and after this change every valid one other than 0 is read-only in Visual. The last row also breaks "The editor SHALL NOT commit a number other than 0 without a unit there".
+- **Recommendation:** Give these places their type: the source tree could carry the property's type, `units`, `unitsOptional` and bounds on the attribute node of such an override, for `placeOf` and `declaredType` to use. Its literal already has the `suffix`, the `factor` and a `type` without the alias's name. If that is too much for this change, accept the suffix that the value already has where nothing is known about the place, so that `8px` can become `12px`, and track the rest in `specs/future.md`. Add a test for an `env.` attribute, a dotted `env.Update` property and a `with` block.
+- **Fix:** The checker keeps the type expected of each value where one with units is, and the source tree puts it, with its bounds and units, on the value (`place`) where no declaration in the table lists the property. The viewer reads the place from there. Tests in `source_tree_tests.rs` (`a_value_with_units_says_what_an_unlisted_place_expects`) and `editing.test.ts` ("a unit at a place its element doesn't declare") cover `env.` attributes, `provide`, dotted and undotted `env.Update` properties, `with` blocks with dotted properties and lists, plain numbers and 0. `<Card.Update inner.pad=7px />` is not among them: the checker rejects it ("Record 'Card.Update' has no field 'inner.pad'"). The source-tree and viewer deltas say it.
+
+### 🟡 Fixed - RF17 A number with a huge exponent makes the whole Visual view throw
+- **Severity:** Low
+- **Confidence:** High (tried)
+- **Evidence:** `exactlyInUnit` writes the number out in full with `"0".repeat(exponent)` and `padStart(1 - exponent)` (packages/viewer/src/edit.ts). For `let r: R = 1.0e999999999` with `type R = float64 units { %=0.01 }`, `editTargets` throws `RangeError: Invalid string length`. The same happens for `1.0e-999999999`. `editTargets` runs over the whole tree, so one such number stops the view from drawing, not only its editor. The number is an error in the program anyway, but the view is meant to draw while the source has errors. An exponent of 50000000 doesn't throw and builds a string of 50 MB.
+- **Recommendation:** Return `undefined` where the exponent is outside what a `float64` holds, for example beyond ±400, so that the number stays as written. Add it to the tests, which don't cover `exactlyInUnit` with an exponent or hex.
+- **Fix:** `exactlyInUnit` returns nothing where the exponent is beyond ±400. Tested with exponents, hex and the numbers above.
+
+### 🟡 Fixed - RF18 The case that the error offers isn't in scope when the union comes through an import alias
+- **Severity:** Low
+- **Confidence:** High (tried)
+- **Evidence:** With `import "./lib.nx" as lib`, where `lib` has `type Len = | implicit part { value: Rate } | percent { value: float64 } units { % }` and `type Fade = { … len?: Len }`, `<lib.Fade len=0.3 />` reports "write `<Len.part value=30% />` (the same value)". Written so, it is two errors: `Len.part` isn't known, and "Nothing here says what `%` means in `30%`". `<lib.Len.part value=30% />` is accepted. At `let b: lib.Len = 0.2` the message is right, since the annotation has the alias. `ImplicitSite::case_name` spells the union as the property's declaration does (crates/nx-types/src/infer/implicit.rs). The delta says "The error SHALL offer only what is accepted there".
+- **Recommendation:** Spell the union as this module can name it, with its import alias. Where the module can't name it, name the units instead of offering the element.
+- **Fix:** The element has the name that the module knows the union by, `lib.Len.part` or a selective import's `S.Len.part`. Where it has none, the error says so and names the units, and doesn't offer `250s` alone, which is another value. `the_advice_names_the_case_as_the_module_can` in `percentage.rs` also checks that the offered element is accepted.
+
+## Implementation Review Summary
+- Three findings. The checker held up: no number slipped through at any site that the delta covers, no correct program was rejected, and no number was reported twice. RF16 should be fixed before merging or accepted by the owner, since it takes away editing that works today. RF17 and RF18 are small.
+
+### Checked and found fine
+- **Sites:** properties, defaults of records, components, functions and state, arguments by position and by name in an element call, positional records and cases, lists, content, ranges at `<Range T=Duration/>`, branches, match arms, `for` bodies, `??`, function results, `with`, dotted updates, `T.Update`, `T.State`, `T.Props`, actions, `env.` attributes, `provide`, `env.Update`, conditional attributes, type arguments, aliases of aliases, imported aliases and optional types.
+- **Stand-ins:** arithmetic, comparisons, `%`, nested fallbacks, a value without an annotation and a call of a function without a declared result in another module. Optional units win in a join.
+- **Numbers:** hex, negated and doubly negated, exponents, `int`, `int32` and `float32`, every spelling of 0. A number that the type can't hold, or that is outside the constraint with nothing to offer, has its one error.
+- **Suggestions:** apart from RF18, those I wrote back were accepted with the value the message says, among them a union's written-out case, also one declared with `( )`, in a list and beside `??`. A case that gives a unit another factor than its field's type is already an error.
+- **`optional` and `units` as names:** type, field, parameter, element property, `let`, and union case, implicit or not. Half-typed clauses give one error and leave the next declaration alone.
+- **Viewer** (by the code, its tests and a dump of the edit targets): converted opening, no edit without a change, cancelling a live edit back to the source's text, lists' items, a union's implicit field, a unit that another case takes, choices and Replace with value.
+- **Docs and examples:** the website's 321 code blocks pass, and no example in the repository has a `missing-unit` error.

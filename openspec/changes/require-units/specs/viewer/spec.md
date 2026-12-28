@@ -201,6 +201,10 @@ gives none. At a union site the case's field supplies the bounds.
 - **THEN** the field SHALL show `20` beside `%`, and typing `30` SHALL write `discount=30%`
 - **AND** closing the field without a change SHALL leave the source as it was
 
+#### Scenario: An override
+- **WHEN** the reader types `12` at `<Card env.radius.md=8px />`, where `radius.md` is typed `Radius` with the unit `px`
+- **THEN** the source SHALL read `env.radius.md=12px`, and the same SHALL hold for a number in the braces of a `with`
+
 #### Scenario: Optional units
 - **WHEN** the reader adds `opacity`, whose units are optional, and types `0.5`
 - **THEN** the source SHALL read `opacity=0.5`

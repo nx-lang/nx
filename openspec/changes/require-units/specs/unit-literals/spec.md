@@ -20,7 +20,8 @@ The error SHALL offer only what is accepted there, and SHALL say which choice ke
 unit with the factor 1, it SHALL offer the same digits in each unit, that one first. Where it has none, it SHALL offer
 the same value in the first unit, if that can be written exactly, and for a number of 1 or more, either side of 0, also
 the same digits in each unit. A choice outside the type's constraint SHALL be left out. At a union where another case
-lists the unit, a choice SHALL be the implicit case written out as an element. Where no choice is left, the error SHALL
+lists the unit, a choice SHALL be the implicit case written out as an element, by the name that the module knows the union
+by. Where it has no name for it, the error SHALL say so and name the units instead. Where no choice is left, the error SHALL
 name the type's units, but where the number itself is outside the constraint, that error SHALL stand alone.
 
 #### Scenario: A duration

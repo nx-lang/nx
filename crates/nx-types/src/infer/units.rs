@@ -52,18 +52,38 @@ pub(super) struct UnsuffixedNumber {
 #[derive(Debug)]
 struct OfferedUnit {
     unit: Unit,
-    /// The start of an element, up to the number, where the suffix alone would be another case of
-    /// the union expected.
-    element: Option<String>,
+    /// How a number is written with it.
+    written: WrittenUnit,
+}
+
+/// How a number is written with a unit at the site.
+#[derive(Debug)]
+enum WrittenUnit {
+    /// With the suffix alone.
+    Suffix,
+    /// As the implicit case, since the suffix alone would be another case of the union expected.
+    Case(CaseElement),
+}
+
+/// The implicit case of a union, as a module writes it out.
+#[derive(Debug, Clone)]
+pub(super) enum CaseElement {
+    /// The start of the element, up to the field's value.
+    Start(String),
+    /// The case and its union, neither of which the module has a name for.
+    Unnamed { case: String, union: String },
 }
 
 impl OfferedUnit {
-    /// `number` with the unit, as source writes it there.
-    fn spell(&self, number: &Decimal) -> String {
+    /// `number` with the unit, as source writes it there, or `None` where it has no way to.
+    fn spell(&self, number: &Decimal) -> Option<String> {
         let suffix = &self.unit.name;
-        match &self.element {
-            Some(start) => format!("`{start}{number}{suffix} />`"),
-            None => format!("`{number}{suffix}`"),
+        match &self.written {
+            WrittenUnit::Suffix => Some(format!("`{number}{suffix}`")),
+            WrittenUnit::Case(CaseElement::Start(start)) => {
+                Some(format!("`{start}{number}{suffix} />`"))
+            }
+            WrittenUnit::Case(CaseElement::Unnamed { .. }) => None,
         }
     }
 }
@@ -73,8 +93,8 @@ impl OfferedUnit {
 pub(super) struct CaseSite {
     /// The units that other cases of the union list, so that a number with one is that case.
     pub(super) taken: Vec<Name>,
-    /// The start of the implicit case as an element, up to the field's value.
-    pub(super) element: String,
+    /// The implicit case, written out.
+    pub(super) element: CaseElement,
 }
 
 impl UnsuffixedNumber {
@@ -82,11 +102,15 @@ impl UnsuffixedNumber {
     /// error for its value is enough.
     fn message(&self) -> Option<String> {
         let Self { value, units, .. } = self;
+        let unnamed = units.iter().find_map(|offered| match &offered.written {
+            WrittenUnit::Case(CaseElement::Unnamed { case, union }) => Some((case, union)),
+            _ => None,
+        });
         let mut choices = Vec::new();
         let mut offer = |number: &Decimal, offered: &OfferedUnit, keeps_value: bool| {
             if self.accepts(&number.times(&offered.unit.factor)) {
                 let note = if keeps_value { " (the same value)" } else { "" };
-                choices.push(format!("{}{note}", offered.spell(number)));
+                choices.extend(offered.spell(number).map(|text| format!("{text}{note}")));
             }
         };
         let (keeping, others): (Vec<_>, Vec<_>) = units
@@ -101,17 +125,24 @@ impl UnsuffixedNumber {
         for offered in &keeping {
             offer(value, offered, true);
         }
-        // `20` is likelier to be meant as `20%`, while `0.2` hardly ever is `0.2%`.
-        if !keeping.is_empty() || value.to_f64().abs() >= 1.0 {
+        // `20` is likelier to be meant as `20%`, while `0.2` hardly ever is `0.2%`. Alone, without the
+        // unit that would keep the value, another one would look like the right choice.
+        if unnamed.is_none() && (!keeping.is_empty() || value.to_f64().abs() >= 1.0) {
             for offered in &others {
                 offer(value, offered, false);
             }
         }
         if choices.is_empty() {
             let names = list_names(units.iter().map(|offered| offered.unit.name.as_str()));
+            let help = match unnamed {
+                Some((case, union)) => {
+                    format!("`{case}` takes {names}, but this module has no name for `{union}`")
+                }
+                None => format!("the type takes {names}"),
+            };
             return self
                 .accepts(value)
-                .then(|| format!("`{value}` needs a unit here; the type takes {names}"));
+                .then(|| format!("`{value}` needs a unit here; {help}"));
         }
         Some(format!(
             "`{value}` needs a unit here; write {}",
@@ -314,7 +345,7 @@ impl InferenceContext<'_> {
     }
 
     /// Notes each number other than 0 that `expr` writes without a unit where `expected` needs one,
-    /// for [`Self::report_missing_units`]. `case` is given where `expected` is the type of the
+    /// for [`Self::report_missing_units`], and that `expr` is where units are taken. `case` is given where `expected` is the type of the
     /// implicit case's field, and the number is written at the union.
     ///
     /// <para>`duration=250` doesn't say whether that is milliseconds or seconds. Only a number that
@@ -331,6 +362,9 @@ impl InferenceContext<'_> {
         let Some(base) = number_ty.numeric_item() else {
             return;
         };
+        if case.is_none() && bounds.is_none() && !number_ty.units().is_empty() {
+            self.unit_sites.insert(expr, item.clone());
+        }
         if number_ty.units().is_required() {
             let units: Vec<Unit> = number_ty.units().iter().cloned().collect();
             let interval = number_ty
@@ -431,9 +465,11 @@ impl InferenceContext<'_> {
                 }
                 Some(OfferedUnit {
                     unit: unit.clone(),
-                    element: taken_by
+                    written: taken_by
                         .filter(|_| is_direct)
-                        .map(|case| case.element.clone()),
+                        .map_or(WrittenUnit::Suffix, |case| {
+                            WrittenUnit::Case(case.element.clone())
+                        }),
                 })
             });
             let units: Vec<_> = offered.collect();

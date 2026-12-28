@@ -307,6 +307,62 @@ fn the_advice_keeps_the_union_s_case() {
     );
 }
 
+/// The case the advice writes out has the name this module knows its union by, if it has one.
+#[test]
+fn the_advice_names_the_case_as_the_module_can() {
+    let library = "export type Len =\n  | implicit part { value: Percentage }\n  \
+                   | percent { value: float64 } units { % }\n\
+                   export type Fade = { len?: Len }\n\
+                   type Duration = float64 units { ms  s=1000 }\n\
+                   export type Wait =\n  | implicit after { delay: Duration }\n  \
+                   | frames { count: float64 } units { ms }\n\
+                   export type Hide = { wait: Wait }\n";
+    let messages = |main: &str| -> Vec<String> {
+        let found = diagnostics_of(&[("lib.nx", library), ("main.nx", main)]);
+        found.into_iter().map(|found| found.message).collect()
+    };
+    for (import, fade, advice) in [
+        (
+            "import \"./lib.nx\"",
+            "Fade",
+            "write `<Len.part value=30% />` (the same value)",
+        ),
+        (
+            "import \"./lib.nx\" as lib",
+            "lib.Fade",
+            "write `<lib.Len.part value=30% />` (the same value)",
+        ),
+        (
+            "import { Fade, Len as S.Len } from \"./lib.nx\"",
+            "Fade",
+            "write `<S.Len.part value=30% />` (the same value)",
+        ),
+        (
+            "import { Fade } from \"./lib.nx\"",
+            "Fade",
+            "`Len.part` takes `%`, but this module has no name for `Len`",
+        ),
+    ] {
+        assert_eq!(
+            messages(&format!("{import}\nlet f = <{fade} len=0.3 />")),
+            [format!("`0.3` needs a unit here; {advice}")],
+            "{import}"
+        );
+        let element = advice
+            .strip_prefix("write `")
+            .and_then(|rest| rest.split_once('`'));
+        if let Some((element, _)) = element {
+            let followed = format!("{import}\nlet f = <{fade} len={element} />");
+            assert_eq!(messages(&followed), [""; 0], "{followed}");
+        }
+    }
+    // `250s` would be accepted, but it is another value.
+    assert_eq!(
+        messages("import { Hide } from \"./lib.nx\"\nlet h = <Hide wait=250 />"),
+        ["`250` needs a unit here; `Wait.after` takes `ms` and `s`, but this module has no name for `Wait`"]
+    );
+}
+
 /// The fallback of `??` stands in for the value, so it needs `%` in a calculation too.
 #[test]
 fn a_fallback_for_a_percentage_needs_it_in_a_calculation() {

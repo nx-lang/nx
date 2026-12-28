@@ -85,7 +85,9 @@ The entries SHALL be listed in the order the value-suggestions capability gives.
 A suffixed literal's node SHALL carry its text as written, with its suffix and the factor or
 fraction it scales by where its site is numeric. A union site's suffixed literal SHALL remain one
 literal node and SHALL carry the case it selects. An alias, a union case or a property whose type has units SHALL list
-them in the declaration table, and SHALL say where they are optional.
+them in the declaration table, and SHALL say where they are optional. An attribute's value that is expected to have such a
+type SHALL carry the type, its bounds and its units itself where no declaration that the tree refers to lists the property:
+one that overrides an environment value, or in the braces of a `with`.
 
 #### Scenario: A duration
 - **WHEN** a document writes `duration=1.5s` at a `Duration` site
@@ -94,3 +96,8 @@ them in the declaration table, and SHALL say where they are optional.
 #### Scenario: Optional or not
 - **WHEN** a document constructs an element whose `delay` is typed `Duration` and whose `opacity` is typed `Opacity`, with `optional units`
 - **THEN** both properties SHALL list their units, and only `opacity` SHALL say that they are optional
+
+#### Scenario: An override
+- **WHEN** a document writes `<Card env.radius.md=8px />`, where `radius.md` is typed `Radius`
+- **THEN** the literal's node SHALL carry the type's unit `px`, and so SHALL `9px` in `{base with { pad=9px }}`
+- **AND** the literal of `<Card pad=8px />` SHALL NOT, since the entry of `Card` lists `pad`

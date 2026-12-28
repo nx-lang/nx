@@ -543,6 +543,8 @@ pub struct InferenceContext<'a> {
     loop_keys: FxHashMap<ExprId, LoopKey>,
     /// What each number with a unit resolved to.
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
+    /// The number type with units that each value written where one is expected has to fit.
+    unit_sites: FxHashMap<ExprId, Type>,
     /// The numbers with a unit that were reported to mean nothing where they are written.
     rejected_unit_literals: FxHashSet<ExprId>,
     /// The percentages read as hundredths: those that scale a number, and those a type says so of.
@@ -684,6 +686,7 @@ impl<'a> InferenceContext<'a> {
             range_for_expressions: FxHashSet::default(),
             loop_keys: FxHashMap::default(),
             unit_literals: FxHashMap::default(),
+            unit_sites: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
             fraction_percentages: FxHashSet::default(),
             unsuffixed_numbers: FxHashMap::default(),
@@ -8597,6 +8600,11 @@ impl<'a> InferenceContext<'a> {
     /// Returns what each number with a unit resolved to.
     pub fn unit_literals(&self) -> &FxHashMap<ExprId, UnitLiteral> {
         &self.unit_literals
+    }
+
+    /// Returns the number type expected of each value written where one with units is.
+    pub fn unit_sites(&self) -> &FxHashMap<ExprId, Type> {
+        &self.unit_sites
     }
 
     /// Returns the values that were read as the implicit case of the union expected of them.

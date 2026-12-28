@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { after, afterEach, describe, it, type TestContext } from "node:test";
 
 import { fixture, nxHost, treeOf, type Fixture } from "./fixtures.js";
-import { editOf, editTargets, isRemovable, unwrittenProperties } from "../src/edit.js";
+import { editOf, editTargets, exactlyInUnit, isRemovable, unwrittenProperties } from "../src/edit.js";
 import { cardOf } from "../src/card.js";
 import { offsetAtPoint, rangeProblem, sameValue } from "../src/editors.js";
 import { indexTree } from "../src/tree.js";
@@ -2538,6 +2538,75 @@ let plain = <Card padding=8 delay=250 rate=0.2 off=0 angle=100 hide=250 len=0.2 
     add(other, "card.value", "angle");
     press(field(other)!, "ArrowDown", { altKey: true });
     assert.deepEqual(choices(other).map((row) => row.dataset["value"]), ["0.25turn"]);
+  });
+});
+
+describe("a unit at a place its element doesn't declare", () => {
+  const source = `type Radius = float64 where in 0.0..=100.0 units { px }
+type Scale = { md: Radius = 4px }
+
+environment radius: Scale = <Scale />
+environment gap: Radius = 0
+
+type Card = { pad: Radius  inner: Scale  steps?: Radius+ }
+
+component <Box content?: object* /> = { content }
+
+let base = <Card pad=1px inner=<Scale md=2px /> />
+
+let box = <Box env.radius.md=8px />
+
+let plain = <Box env.radius.md=6 />
+
+let zero = <Box env.radius.md=0 />
+
+let provided() = {provide env.radius.md=7px { <Box /> }}
+
+let update = <env.Update radius.md=8px gap=3px />
+
+let changed = {base with { pad=8px  inner.md=8px  steps={8px 9px} }}
+`;
+
+  it("is known, with the type's bounds", async () => {
+    const { tree, text } = await treeOf([{ uri: "nx:///places.nx", identity: "places.nx", source }]);
+    const index = indexTree(tree, text);
+    const found = [...editTargets(index).values()].filter((target) => target.kind === "number" && !/^(?:Scale|gap|base)\b/.test(target.key));
+    for (const target of found) {
+      const { key, units, hints, usual } = target;
+      assert.deepEqual([...(units?.keys() ?? [])], ["px"], key);
+      assert.deepEqual([hints?.min, hints?.max, usual], [0, 100, "px"], key);
+    }
+    assert.deepEqual(
+      found.map((target) => target.value),
+      ["8px", "6px", "0px", "7px", "8px", "3px", "8px", "8px", "8px", "9px"]
+    );
+  });
+
+  it("is written with a new number", async () => {
+    for (const [value, opened] of [["box", "8|px"], ["plain", "6|px"], ["zero", "0|px"], ["update", "8|px"], ["changed", "8|px"]] as const) {
+      const { tree, text } = await treeOf([{ uri: "nx:///places.nx", identity: "places.nx", source }]);
+      const element = show({ tree, text });
+      const { edits } = events(element);
+      const { key } = [...editTargets(indexTree(tree, text)).values()].find((target) => target.key.startsWith(`${value}.`))!;
+      rendered(element, key).click();
+      const open = field(element)!;
+      assert.equal(`${open.textContent}|${open.nextElementSibling?.textContent}`, opened, value);
+      enter(element, "12");
+      assert.deepEqual(edits.at(-1)?.edit, { kind: "setValue", value: { kind: "number", text: "12px" } }, value);
+    }
+  });
+});
+
+describe("a number in another unit", () => {
+  it("is the same value, or isn't written", () => {
+    assert.equal(exactlyInUnit("0.2", 0.01), "20");
+    assert.equal(exactlyInUnit("-1.5e3", 1000), "-1.5");
+    assert.equal(exactlyInUnit("2.5e-1", 0.01), "25");
+    assert.equal(exactlyInUnit("0x10", 1000), "0.016");
+    assert.equal(exactlyInUnit("1", 360), undefined);
+    for (const text of ["1.0e999999999", "1.0e-999999999", "0e999999999", "-1e401"]) {
+      assert.equal(exactlyInUnit(text, 0.01), undefined, text);
+    }
   });
 });
 

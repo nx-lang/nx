@@ -106,7 +106,8 @@ The number editor keeps the suffix that a value has. It gets a **usual unit** fo
 that is worth 1, or the first in the list. It uses it when the reader fills in a property that isn't set, replaces a token with a
 number, or opens a number that lacks its unit. That last one opens as the same value, `0.2` as `20%`, and the source
 changes only when the reader changes it. At a union where that unit is another case's, it leaves the number as written. The source tree says which types need a unit, so that the viewer doesn't have to
-know the rule.
+know the rule. It says so in the declaration table, and at an override like `env.radius.md=8px` or in the braces of a `with`,
+whose properties the table doesn't list, on the value itself.
 
 A client that writes edits itself, through `source-edits`, gives the text of the number. A number without a unit is written as given,
 and the checker reports it.
