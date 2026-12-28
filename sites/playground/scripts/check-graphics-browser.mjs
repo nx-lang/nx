@@ -425,7 +425,7 @@ try {
   const gradientStops = '<g.GradientStop offset=0 color=#ff0000/><g.GradientStop offset=1 color=#0000ff00/>';
   const linear = `<g.Paint.linearGradient x1=0 y1=0 x2=100 y2=0 stops={${gradientStops}}/>`;
   const radial = `<g.Paint.radialGradient cx=50 cy=50 radius=45 stops={${gradientStops}}/>`;
-  await draw(`<g.Rectangle width=100 height=100 fill=${linear}/><g.Circle cx=50 cy=50 r=30 fill=${radial}/><g.Line x1=10 y1=90 x2=90 y2=90 stroke=<g.Stroke paint=${linear} width=3/>/><g.Text x=10 y=20 fontFamily="Fixture" fill=${linear}>Gradient</g.Text>`);
+  await draw(`<g.Rectangle width=100 height=100 fill=${linear}/><g.Circle cx=50 cy=50 r=30 fill=${radial}/><g.Line x1=10 y1=90 x2=90 y2=90 stroke=<g.Stroke paint=${linear} width=3px/>/><g.Text x=10 y=20 fontFamily="Fixture" fill=${linear}>Gradient</g.Text>`);
   const gradientPixels = await canvas.evaluate(c => {
     const ctx=c.getContext("2d"); const y=Math.round(c.height*.8);
     return [.2,.8].map(f => [...ctx.getImageData(Math.round(c.width*f),y,1,1).data]);
@@ -815,7 +815,7 @@ try {
 
   const textSource =
     prefix +
-    '<g.Text fontFamily="Fixture" x=10 y=50 fontSize=4>Hello world</g.Text></g.Drawing>';
+    '<g.Text fontFamily="Fixture" x=10 y=50 fontSize=4px>Hello world</g.Text></g.Drawing>';
   for (const deviceScaleFactor of [1, 2, 4]) {
     const target = await browser.newPage({
       viewport: { width: 1440, height: 1000 },
