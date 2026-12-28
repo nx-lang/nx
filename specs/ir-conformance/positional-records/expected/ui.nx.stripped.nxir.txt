@@ -1,0 +1,100 @@
+module ui.nx fingerprint 11589572234879892515
+requires update-records-v1 environment-v1 constraints-v1
+entrypoints functions [shift] components [Button]
+
+record Point
+  x: float64 required
+  y: float64 required
+
+record Segment
+  from: Point required
+  to: Point = <Point x=1.0 y=1.0 />
+
+union State
+  case idle constant
+  case busy constant
+
+union Length
+  case auto constant
+  case px
+    value: float64 required
+
+record Noted abstract
+  note: string?
+
+record Stop extends Noted
+  note: string?
+  offset: float32 where in 0.0..=1.0 required
+  state: State = State.idle
+  width: Length?
+
+union Transform extends Noted
+  case none
+    note: string?
+  case translate
+    note: string?
+    x: float64 = 0.0
+    y: float64 = 0.0
+  case rotate
+    note: string?
+    degrees: float64 required
+    about: Point = <Point x=0.0 y=0.0 />
+
+record Corner
+  row: int required
+  column: int required
+
+union Place
+  case at
+    corner: Corner required
+  case center constant
+
+record Drawing
+  points: Point+ required
+  line: Segment?
+  stops: Stop*
+  transform: Transform*
+  place: Place = <Place.at corner=<Corner row=0 column=0 /> />
+
+environment middle: Point =
+  <Point x=0.5 y=0.5 />
+
+function shift(p: Point, by: Point = <Point x=1.0 y=1.0 />): Point =
+  <Point x=(p.x add by.x) y=(p.y add by.y) />
+
+component Button external
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped
+
+record Point.Update update of Point
+  x: float64
+  y: float64
+
+templates
+  template @2 in Segment
+    <Point> @2
+      x=1.0
+      y=1.0
+  template @8 in Transform case rotate
+    <Point> @8
+      x=0.0
+      y=0.0
+  template @12 in Drawing
+    <Place.at> @12
+      corner=<Corner> @11
+        row=0
+        column=0
+  template @15 in env.middle
+    <Point> @15
+      x=0.5
+      y=0.5
+  template @18 in shift
+    <Point> @18
+      x=1.0
+      y=1.0
+  template @29 in shift
+    <Point> @29
+      x={hole 0: value @23}
+      y={hole 1: value @28}

@@ -1,7 +1,7 @@
-module @nx/design/tokens.nx fingerprint 3129711657228865219
+module @nx/design/tokens.nx fingerprint 3401249793334608634
 links @nx/color/color.nx version "bc68e154ee3da773" fingerprint 8882983819328814831
-links @nx/design/palette.nx version "b50b46b1b5e52d8c" fingerprint 12365593852589900184
-links @nx/design/types.nx version "b50b46b1b5e52d8c" fingerprint 15072468639716072873
+links @nx/design/palette.nx version "bd90d8797a0e585e" fingerprint 12365593852589900184
+links @nx/design/types.nx version "bd90d8797a0e585e" fingerprint 11974781105749900962
 requires update-records-v1 property-unions-v1 environment-v1 constraints-v1
 entrypoints functions [] components []
 

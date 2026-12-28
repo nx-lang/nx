@@ -1,0 +1,100 @@
+module ui.nx fingerprint 11589572234879892515
+requires update-records-v1 environment-v1 constraints-v1
+entrypoints functions [shift] components [Button]
+
+record Point @1:1-1:45
+  x: float64 required
+  y: float64 required
+
+record Segment @2:1-2:56
+  from: Point required
+  to: Point = <Point x=1.0 y=1.0 />
+
+union State @3:1-3:32
+  case idle constant
+  case busy constant
+
+union Length @4:1-4:78
+  case auto constant
+  case px
+    value: float64 required
+
+record Noted abstract @6:1-6:47
+  note: string?
+
+record Stop extends Noted @7:1-11:2
+  note: string?
+  offset: float32 where in 0.0..=1.0 required
+  state: State = State.idle
+  width: Length?
+
+union Transform extends Noted @12:1-15:52
+  case none
+    note: string?
+  case translate
+    note: string?
+    x: float64 = 0.0
+    y: float64 = 0.0
+  case rotate
+    note: string?
+    degrees: float64 required
+    about: Point = <Point x=0.0 y=0.0 />
+
+record Corner @18:1-18:38
+  row: int required
+  column: int required
+
+union Place @19:1-19:59
+  case at
+    corner: Corner required
+  case center constant
+
+record Drawing @21:1-27:2
+  points: Point+ required
+  line: Segment?
+  stops: Stop*
+  transform: Transform*
+  place: Place = <Place.at corner=<Corner row=0 column=0 /> />
+
+environment middle: Point @29:1-29:46 =
+  <Point x=0.5 y=0.5 />
+
+function shift(p: Point, by: Point = <Point x=1.0 y=1.0 />): Point @31:1-31:85 =
+  <Point x=(p.x add by.x) y=(p.y add by.y) />
+
+component Button external @33:1-33:58
+  emits
+    Tapped = Button.Tapped
+
+record Button.Tapped @33:43-33:53
+
+record Point.Update update of Point @1:1-1:45
+  x: float64
+  y: float64
+
+templates
+  template @2 in Segment
+    <Point> @2
+      x=1.0
+      y=1.0
+  template @8 in Transform case rotate
+    <Point> @8
+      x=0.0
+      y=0.0
+  template @12 in Drawing
+    <Place.at> @12
+      corner=<Corner> @11
+        row=0
+        column=0
+  template @15 in env.middle
+    <Point> @15
+      x=0.5
+      y=0.5
+  template @18 in shift
+    <Point> @18
+      x=1.0
+      y=1.0
+  template @29 in shift
+    <Point> @29
+      x={hole 0: value @23}
+      y={hole 1: value @28}

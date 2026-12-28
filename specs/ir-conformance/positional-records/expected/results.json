@@ -1,0 +1,426 @@
+{
+  "main.nx::Mover": {
+    "batches": [
+      {
+        "effects": [],
+        "rendered": {
+          "$type": "panel",
+          "at": {
+            "$type": "Point",
+            "x": 5.0,
+            "y": 6.0
+          },
+          "content": [
+            {
+              "$type": "Button",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h2-2"
+              }
+            }
+          ],
+          "turn": {
+            "$type": "Transform.rotate",
+            "about": {
+              "$type": "Point",
+              "x": 0.0,
+              "y": 0.0
+            },
+            "degrees": 90.0
+          }
+        }
+      },
+      {
+        "effects": [
+          {
+            "$type": "Moved",
+            "to": {
+              "$type": "Point",
+              "x": 6.0,
+              "y": 6.0
+            }
+          }
+        ],
+        "rendered": {
+          "$type": "panel",
+          "at": {
+            "$type": "Point",
+            "x": 5.0,
+            "y": 6.0
+          },
+          "content": [
+            {
+              "$type": "Button",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-1"
+              }
+            },
+            {
+              "$type": "Button",
+              "onTapped": {
+                "$type": "ActionHandler",
+                "action": "Button.Tapped",
+                "token": "h3-2"
+              }
+            }
+          ],
+          "turn": {
+            "$type": "Transform.rotate",
+            "about": {
+              "$type": "Point",
+              "x": 0.0,
+              "y": 0.0
+            },
+            "degrees": 90.0
+          }
+        }
+      }
+    ],
+    "initial": {
+      "$type": "panel",
+      "at": {
+        "$type": "Point",
+        "x": 1.0,
+        "y": 2.0
+      },
+      "content": [
+        {
+          "$type": "Button",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-1"
+          }
+        },
+        {
+          "$type": "Button",
+          "onTapped": {
+            "$type": "ActionHandler",
+            "action": "Button.Tapped",
+            "token": "h1-2"
+          }
+        }
+      ],
+      "turn": {
+        "$type": "Transform.rotate",
+        "about": {
+          "$type": "Point",
+          "x": 0.0,
+          "y": 0.0
+        },
+        "degrees": 0.0
+      }
+    }
+  },
+  "main.nx::compared#equal": [
+    true,
+    false,
+    true
+  ],
+  "main.nx::listed#two": {
+    "$type": "Drawing",
+    "place": {
+      "$type": "Place.at",
+      "corner": {
+        "$type": "Corner",
+        "column": 0,
+        "row": 0
+      }
+    },
+    "points": [
+      {
+        "$type": "Point",
+        "x": 0.0,
+        "y": 80.0
+      },
+      {
+        "$type": "Point",
+        "x": 25.0,
+        "y": 45.0
+      },
+      {
+        "$type": "Point",
+        "x": 0.0,
+        "y": 1.0
+      },
+      {
+        "$type": "Point",
+        "x": 25.0,
+        "y": 2.0
+      }
+    ]
+  },
+  "main.nx::named": [
+    {
+      "$type": "Point",
+      "x": 10.0,
+      "y": 20.0
+    },
+    {
+      "$type": "Stop",
+      "offset": 0.5,
+      "state": "idle"
+    },
+    {
+      "$type": "Stop",
+      "offset": 1.0,
+      "state": "busy",
+      "width": {
+        "$type": "Length.px",
+        "value": 192.0
+      }
+    },
+    {
+      "$type": "Transform.rotate",
+      "about": {
+        "$type": "Point",
+        "x": 0.0,
+        "y": 0.0
+      },
+      "degrees": 45.0
+    },
+    2.0
+  ],
+  "main.nx::nested#off": {
+    "$type": "Drawing",
+    "line": {
+      "$type": "Segment",
+      "from": {
+        "$type": "Point",
+        "x": 0.0,
+        "y": 0.0
+      },
+      "to": {
+        "$type": "Point",
+        "x": 10.0,
+        "y": 20.0
+      }
+    },
+    "place": "center",
+    "points": [
+      {
+        "$type": "Point",
+        "x": 1.0,
+        "y": 2.0
+      }
+    ],
+    "stops": [
+      {
+        "$type": "Stop",
+        "offset": 0.0,
+        "state": "idle",
+        "width": {
+          "$type": "Length.px",
+          "value": 2.0
+        }
+      },
+      {
+        "$type": "Stop",
+        "offset": 1.0,
+        "state": "busy"
+      }
+    ],
+    "transform": [
+      {
+        "$type": "Transform.translate",
+        "x": 10.0,
+        "y": 5.0
+      },
+      {
+        "$type": "Transform.rotate",
+        "about": {
+          "$type": "Point",
+          "x": 1.0,
+          "y": 2.0
+        },
+        "degrees": 45.0
+      },
+      {
+        "$type": "Transform.translate",
+        "x": 0.0,
+        "y": 0.0
+      }
+    ]
+  },
+  "main.nx::nested#on": {
+    "$type": "Drawing",
+    "line": {
+      "$type": "Segment",
+      "from": {
+        "$type": "Point",
+        "x": 0.0,
+        "y": 0.0
+      },
+      "to": {
+        "$type": "Point",
+        "x": 10.0,
+        "y": 20.0
+      }
+    },
+    "place": {
+      "$type": "Place.at",
+      "corner": {
+        "$type": "Corner",
+        "column": 4,
+        "row": 3
+      }
+    },
+    "points": [
+      {
+        "$type": "Point",
+        "x": 1.0,
+        "y": 2.0
+      }
+    ],
+    "stops": [
+      {
+        "$type": "Stop",
+        "offset": 0.0,
+        "state": "idle",
+        "width": {
+          "$type": "Length.px",
+          "value": 2.0
+        }
+      },
+      {
+        "$type": "Stop",
+        "offset": 1.0,
+        "state": "busy"
+      }
+    ],
+    "transform": [
+      {
+        "$type": "Transform.translate",
+        "x": 10.0,
+        "y": 5.0
+      },
+      {
+        "$type": "Transform.rotate",
+        "about": {
+          "$type": "Point",
+          "x": 1.0,
+          "y": 2.0
+        },
+        "degrees": 45.0
+      },
+      {
+        "$type": "Transform.none"
+      }
+    ]
+  },
+  "main.nx::omitted": {
+    "$type": "Drawing",
+    "line": {
+      "$type": "Segment",
+      "from": {
+        "$type": "Point",
+        "x": 5.0,
+        "y": 5.0
+      },
+      "to": {
+        "$type": "Point",
+        "x": 1.0,
+        "y": 1.0
+      }
+    },
+    "place": {
+      "$type": "Place.at",
+      "corner": {
+        "$type": "Corner",
+        "column": 0,
+        "row": 0
+      }
+    },
+    "points": [
+      {
+        "$type": "Point",
+        "x": 1.0,
+        "y": 2.0
+      }
+    ],
+    "transform": [
+      {
+        "$type": "Transform.rotate",
+        "about": {
+          "$type": "Point",
+          "x": 0.0,
+          "y": 0.0
+        },
+        "degrees": 90.0
+      }
+    ]
+  },
+  "main.nx::patched#one": {
+    "$type": "Point",
+    "x": 5.0,
+    "y": 2.0
+  },
+  "main.nx::provided": [
+    {
+      "$type": "Point",
+      "x": 0.5,
+      "y": 0.5
+    },
+    {
+      "$type": "Point",
+      "x": 3.0,
+      "y": 4.0
+    }
+  ],
+  "main.nx::root": [
+    {
+      "$type": "Mover",
+      "from": {
+        "$type": "Point",
+        "x": 1.0,
+        "y": 2.0
+      }
+    },
+    {
+      "$type": "Mover",
+      "from": {
+        "$type": "Point",
+        "x": 7.0,
+        "y": 8.0
+      }
+    }
+  ],
+  "main.nx::shifted#empty": {
+    "$type": "Point",
+    "x": 11.0,
+    "y": 21.0
+  },
+  "main.nx::shifted#given": {
+    "$type": "Point",
+    "x": 2.0,
+    "y": 3.0
+  },
+  "main.nx::stopped#within": {
+    "$type": "Stop",
+    "offset": 0.5,
+    "state": "busy"
+  },
+  "main.nx::twice": [
+    {
+      "$type": "Point",
+      "x": 4.0,
+      "y": 6.0
+    },
+    {
+      "$type": "Point",
+      "x": 2.0,
+      "y": 3.0
+    }
+  ]
+}

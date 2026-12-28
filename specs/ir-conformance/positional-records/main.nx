@@ -1,0 +1,45 @@
+import "./ui.nx"
+
+/// By name, with fields left out and a field read.
+let named() = { Point(10, 20) Stop(0.5) Stop(1, busy, 2in) Transform.rotate(45) Point(1, 2).y }
+
+/// Where the place gives the type: in a list, its branches and a loop.
+let listed(values: float64+, peak: boolean): Drawing = {
+  <Drawing points={(0, 80) if peak { (25, 45) } else { (25, 70) } for v, i in values { (i * 25, v) }} />
+}
+
+/// Records in records, cases by their names, and an implicit case.
+let nested(on: boolean): Drawing = {
+  <Drawing
+    points=(1, 2)
+    line=((0, 0), (10, 20))
+    stops={(0, idle, 2) (1, {busy})}
+    transform={translate(10, 5) rotate(45, (1, 2)) if on { none } else { translate() }}
+    place={if on { (3, 4) } else { center }}
+  />
+}
+let omitted(): Drawing = { <Drawing points=(1, 2) line={Segment((5, 5))} transform=rotate(90) /> }
+
+/// Arguments, results, defaults and a fallback.
+let shifted(at?: Point): Point = { shift(at ?? (10, 20)) }
+let twice() = { shift((1, 2), (3, 4)) shift((1, 2)) }
+
+/// Compared, patched, and refused by a constraint.
+let compared(p: Point) = { (p == (1, 2)) ((1, 2) != p) (Transform.rotate(0) == rotate(0)) }
+let patched(p: Point): Point = { p with { x=5 } }
+let stopped(offset: float32): Stop = { (offset, busy) }
+
+/// Read where it is declared and overridden.
+let read(): Point = { env.middle }
+let provided() = { read() (provide env.middle=(3, 4) { read() }) }
+
+action Moved = { to: Point }
+component <Mover from: Point = (1, 2) emits { Moved } /> = {
+  state { at: Point = {from}  turn: Transform = rotate(0) }
+  <panel at={at} turn={turn}>
+    <Button onTapped=<State.Update at=(5, 6) turn=rotate(90) /> />
+    <Button onTapped=<Moved to={(at.x + 1, at.y)} /> />
+  </panel>
+}
+
+let root() = { <Mover /> <Mover from=(7, 8) /> }

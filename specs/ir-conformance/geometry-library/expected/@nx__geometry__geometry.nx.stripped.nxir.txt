@@ -1,4 +1,4 @@
-module @nx/geometry/geometry.nx fingerprint 11037416674523264236
+module @nx/geometry/geometry.nx fingerprint 9667090940531192565
 requires update-records-v1 property-unions-v1 constraints-v1
 entrypoints functions [] components []
 

@@ -1,4 +1,4 @@
-module @nx/agent/agent.nx fingerprint 15097637627327149526
+module @nx/agent/agent.nx fingerprint 9940606893757828167
 requires update-records-v1 property-unions-v1 function-reference-type-v1
 entrypoints functions [] components []
 

@@ -1,5 +1,5 @@
 module context.nx fingerprint 15703603823325835117
-links @nx/agent/agent.nx version "0aeeab5b50b2f1fd" fingerprint 15097637627327149526
+links @nx/agent/agent.nx version "0acf86964629f76a" fingerprint 9940606893757828167
 entrypoints functions [] components []
 
 record ChatToolContext extends @nx/agent/agent.nx:ToolContext @4:1-7:2

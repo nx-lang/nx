@@ -53,6 +53,8 @@ not see), for a `Card` emit dispatched by the parent's token, and under a bundle
 entry. One more handler reads nothing inside a provide, so it captures nothing and its count is what
 it was before handlers captured overrides. `equalHandlers` and `unequalHandlers` compare two handlers
 of one node made under equal and under different overrides.
+`positional-records` writes records and cases by position, by name and without one: in lists, branches and
+loops, inside one another, through implicit cases, with fields left out, and in state and handlers.
 `property-spreads` writes a property, a spread of an optional record and one of an update record that set
 the same ones, in every order, on an external and an authored component, a record, a union case, an
 update record and an element with no declaration, for updates that hold nothing, one field, cleared

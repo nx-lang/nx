@@ -1,0 +1,287 @@
+module main.nx fingerprint 17111102959085408518
+links ui.nx version "" fingerprint 11589572234879892515
+requires update-records-v1 update-intrinsics-v1 action-handlers-v1 occurrence-v1 environment-v1 constraints-v1
+entrypoints functions [named listed nested omitted shifted twice compared patched stopped read provided root] components [Mover]
+
+function named() @4:1-4:96 =
+  [<ui.nx:Point x=10.0 y=20.0 />, <ui.nx:Stop offset=0.5 />, <ui.nx:Stop offset=1.0 state=ui.nx:State.busy width=<ui.nx:Length.px value=192.0 /> />, <ui.nx:Transform.rotate degrees=45.0 />, <ui.nx:Point x=1.0 y=2.0 />.y]
+
+function listed(values: float64+, peak: boolean): ui.nx:Drawing @7:1-9:2 =
+  <ui.nx:Drawing
+    points=[
+      <ui.nx:Point x=0.0 y=80.0 />
+      if peak then
+        <ui.nx:Point x=25.0 y=45.0 />
+      else
+        <ui.nx:Point x=25.0 y=70.0 />
+      for v, i in values yield
+        <ui.nx:Point x=(i mul 25) y=v />
+    ]
+  >
+  </ui.nx:Drawing>
+
+function nested(on: boolean): ui.nx:Drawing @12:1-20:2 =
+  <ui.nx:Drawing points=<ui.nx:Point x=1.0 y=2.0 /> line=<ui.nx:Segment from=<ui.nx:Point x=0.0 y=0.0 /> to=<ui.nx:Point x=10.0 y=20.0 /> /> stops=[<ui.nx:Stop offset=0.0 state=ui.nx:State.idle width=<ui.nx:Length.px value=2.0 /> />, <ui.nx:Stop offset=1.0 state=ui.nx:State.busy />]
+    transform=[
+      <ui.nx:Transform.translate x=10.0 y=5.0 />
+      <ui.nx:Transform.rotate degrees=45.0 about=<ui.nx:Point x=1.0 y=2.0 /> />
+      if on then
+        ui.nx:Transform.none
+      else
+        ui.nx:Transform.translate
+    ]
+    place=if on then
+      <ui.nx:Place.at corner=<ui.nx:Corner row=3 column=4 /> />
+    else
+      ui.nx:Place.center
+  >
+  </ui.nx:Drawing>
+
+function omitted(): ui.nx:Drawing @21:1-21:99 =
+  <ui.nx:Drawing points=<ui.nx:Point x=1.0 y=2.0 /> line=<ui.nx:Segment from=<ui.nx:Point x=5.0 y=5.0 /> /> transform=<ui.nx:Transform.rotate degrees=90.0 /> />
+
+function shifted(at?: ui.nx:Point): ui.nx:Point @24:1-24:59 =
+  ui.nx:shift((at ?? <ui.nx:Point x=10.0 y=20.0 />))
+
+function twice() @25:1-25:54 =
+  [ui.nx:shift(<ui.nx:Point x=1.0 y=2.0 />, <ui.nx:Point x=3.0 y=4.0 />), ui.nx:shift(<ui.nx:Point x=1.0 y=2.0 />)]
+
+function compared(p: ui.nx:Point) @28:1-28:92 =
+  [(p eq <ui.nx:Point x=1.0 y=2.0 />), (<ui.nx:Point x=1.0 y=2.0 /> ne p), (<ui.nx:Transform.rotate degrees=0.0 /> eq <ui.nx:Transform.rotate degrees=0.0 />)]
+
+function patched(p: ui.nx:Point): ui.nx:Point @29:1-29:50 =
+  apply(p, <ui.nx:Point.Update x=5.0 />)
+
+function stopped(offset: float32): ui.nx:Stop @30:1-30:56 =
+  <ui.nx:Stop offset=(check offset: offset as float32 where in 0.0..=1.0) state=ui.nx:State.busy />
+
+function read(): ui.nx:Point @33:1-33:35 =
+  ui.nx:env.middle
+
+function provided() @34:1-34:67 =
+  [
+    read()
+    provide ui.nx:env.middle=<ui.nx:Point x=3.0 y=4.0 /> {
+      read()
+    }
+  ]
+
+record Moved @36:1-36:29
+  to: ui.nx:Point required
+
+component Mover state Mover.State @37:1-43:2
+  props
+    from: ui.nx:Point = <ui.nx:Point x=1.0 y=2.0 />
+  state
+    at: ui.nx:Point = from
+    turn: ui.nx:Transform = <ui.nx:Transform.rotate degrees=0.0 />
+  emits
+    Moved = Moved
+  body =
+    <panel at=at turn=turn>
+      <ui.nx:Button
+        onTapped=handler ui.nx:Button.Tapped action@3:ui.nx:Button.Tapped owner Mover =>
+          <Mover.State.Update at=<ui.nx:Point x=5.0 y=6.0 /> turn=<ui.nx:Transform.rotate degrees=90.0 /> />
+      >
+      </ui.nx:Button>
+      <ui.nx:Button
+        onTapped=handler ui.nx:Button.Tapped action@4:ui.nx:Button.Tapped owner Mover =>
+          <Moved to=<ui.nx:Point x=(at.x add 1.0) y=at.y /> />
+      >
+      </ui.nx:Button>
+    </panel>
+
+function root() @45:1-45:49 =
+  [<Mover />, <Mover from=<ui.nx:Point x=7.0 y=8.0 /> />]
+
+record Mover.State @37:1-43:2
+  at: ui.nx:Point required
+  turn: ui.nx:Transform required
+
+record Mover.State.Update update of Mover.State @37:1-43:2
+  at: ui.nx:Point
+  turn: ui.nx:Transform
+
+templates
+  template @2 in named
+    <ui.nx:Point> @2
+      #0=10.0
+      #1=20.0
+  template @4 in named
+    <ui.nx:Stop> @4
+      #1=0.5
+      #2={hole 0: default linked}
+  template @9 in named
+    <ui.nx:Stop> @9
+      #1=1.0
+      #2=ui.nx:State.busy
+      #3=<ui.nx:Length.px> @8
+        #0=192.0
+  template @11 in named
+    <ui.nx:Transform.rotate> @11
+      #1=45.0
+      #2={hole 0: default linked}
+  template @14 in named
+    <ui.nx:Point> @14
+      #0=1.0
+      #1=2.0
+  template @19 in listed
+    <ui.nx:Point> @19
+      #0=0.0
+      #1=80.0
+  template @23 in listed
+    <ui.nx:Point> @23
+      #0=25.0
+      #1=45.0
+  template @26 in listed
+    <ui.nx:Point> @26
+      #0=25.0
+      #1=70.0
+  template @33 in listed
+    <ui.nx:Point> @33
+      #0={hole 0: value @31}
+      #1={hole 1: value @32}
+  template @36 in listed
+    <ui.nx:Drawing> @36
+      #0={hole 0: value @35}
+      #4={hole 1: default linked}
+  template @51 in nested
+    <ui.nx:Stop> @51
+      #1=0.0
+      #2=ui.nx:State.idle
+      #3=<ui.nx:Length.px> @50
+        #0=2.0
+  template @54 in nested
+    <ui.nx:Stop> @54
+      #1=1.0
+      #2=ui.nx:State.busy
+  template @58 in nested
+    <ui.nx:Transform.translate> @58
+      #1=10.0
+      #2=5.0
+  template @63 in nested
+    <ui.nx:Transform.rotate> @63
+      #1=45.0
+      #2=<ui.nx:Point> @62
+        #0=1.0
+        #1=2.0
+  template @65 in nested
+    <ui.nx:Transform.none> @65
+  template @66 in nested
+    <ui.nx:Transform.translate> @66
+      #1={hole 0: default linked}
+      #2={hole 1: default linked}
+  template @73 in nested
+    <ui.nx:Place.at> @73
+      #0=<ui.nx:Corner> @72
+        #0=3
+        #1=4
+  template @76 in nested
+    <ui.nx:Drawing> @76
+      #0=<ui.nx:Point> @39
+        #0=1.0
+        #1=2.0
+      #1=<ui.nx:Segment> @46
+        #0=<ui.nx:Point> @42
+          #0=0.0
+          #1=0.0
+        #1=<ui.nx:Point> @45
+          #0=10.0
+          #1=20.0
+      #2={hole 0: value @55}
+      #3={hole 1: value @68}
+      #4={hole 2: value @75}
+  template @86 in omitted
+    <ui.nx:Drawing> @86
+      #0=<ui.nx:Point> @79
+        #0=1.0
+        #1=2.0
+      #1=<ui.nx:Segment> @83
+        #0=<ui.nx:Point> @82
+          #0=5.0
+          #1=5.0
+        #1={hole 1: default linked}
+      #3=<ui.nx:Transform.rotate> @85
+        #1=90.0
+        #2={hole 2: default linked}
+      #4={hole 0: default linked}
+  template @91 in shifted
+    <ui.nx:Point> @91
+      #0=10.0
+      #1=20.0
+  template @97 in twice
+    <ui.nx:Point> @97
+      #0=1.0
+      #1=2.0
+  template @100 in twice
+    <ui.nx:Point> @100
+      #0=3.0
+      #1=4.0
+  template @105 in twice
+    <ui.nx:Point> @105
+      #0=1.0
+      #1=2.0
+  template @111 in compared
+    <ui.nx:Point> @111
+      #0=1.0
+      #1=2.0
+  template @115 in compared
+    <ui.nx:Point> @115
+      #0=1.0
+      #1=2.0
+  template @119 in compared
+    <ui.nx:Transform.rotate> @119
+      #1=0.0
+      #2={hole 0: default linked}
+  template @121 in compared
+    <ui.nx:Transform.rotate> @121
+      #1=0.0
+      #2={hole 0: default linked}
+  template @126 in patched
+    <ui.nx:Point.Update> @126
+      #0={hole 0: value @125}
+  template @131 in stopped
+    <ui.nx:Stop> @131
+      #1={hole 0: value @129}
+      #2=ui.nx:State.busy
+  template @137 in provided
+    <ui.nx:Point> @137
+      #0=3.0
+      #1=4.0
+  template @144 in Mover
+    <ui.nx:Point> @144
+      #0=1.0
+      #1=2.0
+  template @147 in Mover
+    <ui.nx:Transform.rotate> @147
+      #1=0.0
+      #2={hole 0: default linked}
+  template @155 in Mover handler @156
+    <Mover.State.Update> @155
+      at=<ui.nx:Point> @152
+        #0=5.0
+        #1=6.0
+      turn=<ui.nx:Transform.rotate> @154
+        #1=90.0
+        #2={hole 0: default linked}
+  template @165 in Mover handler @166
+    <Moved> @165
+      to=<ui.nx:Point> @164
+        #0={hole 0: value @161}
+        #1={hole 1: value @163}
+  template @168 in Mover
+    <panel> @168
+      at={hole 0: value @148}
+      turn={hole 1: value @149}
+      content[0]=<ui.nx:Button> @157
+        on#0={hole 2: value @156}
+      content[1]=<ui.nx:Button> @167
+        on#0={hole 3: value @166}
+  template @169 in root
+    <Mover> @169
+      from={hole 0: default @144}
+  template @173 in root
+    <Mover> @173
+      from=<ui.nx:Point> @172
+        #0=7.0
+        #1=8.0
