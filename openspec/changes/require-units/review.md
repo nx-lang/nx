@@ -245,7 +245,7 @@
 - **Fix:** Where the module has no name of its own or from an import for the union, the error uses the shortest alias in scope that leads to it, `<Part.part value=30% />`. `the_advice_names_the_case_as_the_module_can` has the case, and follows the advice. The delta says "an alias included".
 - **Verification:** Verified by trying it, against the commit before. The alias is offered as `Part2.part` (an alias of an alias), `S.Part.part`, `lib.Pub.part` and `Pub.part` (where the union itself isn't exported), `Again.part` (an alias of an imported union) and as the type of a `let`, and each such element is accepted when written. The union's own name wins over an alias, and the shortest of several is used. `Len*` and `Len?` under a name aren't offered, and `<Po.part …/>` for such a name is indeed an error. A local type of the alias's name gets "no name", and a value or a parameter of that name doesn't stop the element from working. Cyclic and broken aliases of the module itself keep their errors, once each. The messages for a case written by position or by a bare name are as before, but for the shortest name where a file has two. How the aliases are resolved has a side effect, RF22.
 
-### 🟡 Fixed - RF20 A large number without a unit is accepted silently
+### ✅ Verified - RF20 A large number without a unit is accepted silently
 - **Severity:** Low
 - **Confidence:** High (tried)
 - **Evidence:** Found while checking RF17, whose finding and whose new comment in `exactlyInUnit` ("Past any float's range the number is an error") assume that the checker rejects such a number. The cause is older than the fix, in the change's own `accepts` and `holds` (crates/nx-types/src/infer/units.rs). At `type R = float64 units { px }`, `1.0e23`, `1.0e30` and `1.0e999` give no error at all, and the last evaluates to `inf`. At a `float32` with units, so do `16777217.0` and `1.0e11`. `holds` refuses a whole number that isn't exact at the type, so `message` finds nothing to offer, takes the number to have an error of its own, and stays silent. A real literal has no such error: only integers and numbers with a suffix have to be exact. The requirement exempts "a number that is an error because the type can't hold it", which these are not. It is RF1's silence, for numbers that hardly anyone writes with a unit.
@@ -259,6 +259,9 @@
      The new test has `-1.0e999` only at a type without a constraint. Take the sign from the value, for example `-1e400` where `value.0` is negative (no literal below a minus is negative itself), and add both types to the test.
   2. **An integer that the type can't hold doesn't always have its own error**, as the fix says it does. At `type Size = float64 units { px }`, `{if true { 9007199254740993 } else { 1px }}` has no error and evaluates to `9007199254740992.0`. `{b ?? 9007199254740993}`, `f({if … })` and the stand-in `{2 * (b ?? 9007199254740993)}` are silent too, as are `16777217` and `3000000000` in such a stand-in for a `float32` or an `int32`. On its own or in a list the number has its error. The commit didn't change this, and the cause isn't units: `let x: float64 = {if true { 9007199254740993 } else { 1.0 }}` is silent as well. If it isn't worth fixing here, track the exactness check for branches in `specs/future.md` and correct the text of the fix.
 - **Fix:** (2) An infinite number keeps its sign, so it is checked against the constraint as it is; `a_number_past_exact_ones_needs_a_unit_too` has both types. An integer that the type can't hold is silent in a branch and after `??` at any `float64`, with units or without, so the missing exactness check is tracked in `specs/future.md` and not fixed here. That corrects the first fix's text: such an integer has its own error where it is the whole value or an item of a list.
+- **Verification:** Verified by trying it, against the commit before.
+  1. `-1.0e999` and `-(1.0e999)` at `float64 where <= 0.0 units { px }`, at a `float32` one and at a union whose implicit field is one now have the `missing-unit` error, once, on their own, in lists, `if`, match, `??` and below a minus. At `where >= 0.0`, `where > 10.0` and such a union they no longer have it beside the constraint's error. `-(-1.0e999)` counts as positive, and `1.0e999`, `-1.0e23` and `-(-5.0)` are as before. In a branch, a number outside the constraint has only the constraint's error at run time, `-1.0e999` now like `-5.0`.
+  2. "Integers A Type Can't Hold, In A Branch" in `specs/future.md` matches what happens: both of its examples evaluate to `9007199254740992.0`, with units or without, and the same integer on its own is an error.
 
 ### ✅ Verified - RF21 An override doesn't edit with the hints that its type's alias has
 - **Severity:** Low
@@ -276,7 +279,7 @@
 
 **Scope:** commit 4f09c44, the fix of RF19 to RF21. Compared with a build of the commit before it.
 
-### 🟡 Fixed - RF22 A plain value at a union resolves every alias in scope, which drops errors and costs time
+### ✅ Verified - RF22 A plain value at a union resolves every alias in scope, which drops errors and costs time
 - **Severity:** Low
 - **Confidence:** High (tried)
 - **Evidence:** `read_value_at_union` builds `case_element` for each plain value at a union with an implicit case, before `note_missing_unit` decides whether anything needs a unit (crates/nx-types/src/infer/implicit.rs). So this runs for correct values too, and at unions that have no units at all.
@@ -292,8 +295,17 @@
   - **Time.** `visible_union_name` now goes through all of the module's type bindings and resolves each one that it passes, for each value, where a map of the unions was searched before. In a release build, a file of 4000 plain values and a plain import takes 1.08 s to check instead of 0.22 s with 800 other types in the library, and 0.35 s instead of 0.19 s with 100. None of its values needs a unit. 3000 `<g.Rectangle … fill=#0000ff/>` take 0.71 s instead of 0.57 s.
 - **Recommendation:** Work the name out only for a number that is noted as lacking its unit, or in `report_missing_units`, once per union. There every other resolution is done, so nothing is lost. Otherwise restore `resolved_type_aliases` in `visible_union_alias`, as `type_from_type_ref_in_quietly` does, and keep the name per union. Add the example above as a test.
 - **Fix:** The case is written out in `report_missing_units`, only for a number that lacks its unit in it, and the alias cache is rolled back as in `type_from_type_ref_in_quietly`. `the_advice_names_the_case_as_the_module_can` checks that `Many` keeps its error beside `len=0` and beside `len=0.3`.
+- **Verification:** Verified by trying it, against builds of the two commits before.
+  - **Lost errors.** `Many` keeps its `second-occurrence-suffix` beside `len=0`, `len=0.3` and a plain value at a union without units, before or after them in the file, and also at a union case's field, an action's field, a component's property and `<Range T=Many …/>`. In 1248 generated programs, all errors but `missing-unit` are those from before aliases were looked up. The lookup now runs in `finish`, after every other resolution.
+  - **Time.** `read_value_at_union` only copies the case's name, and `report_missing_units` looks up a name only where a unit has to be written in the case. 4000 correct values take 0.25 s with 800 other types in the library, where they took 1.84 s, and 0.24 s with 100, where they took 0.41 s. That is what they took before the lookup. A file with 4000 numbers that lack their unit is about as slow as it was (2.2 s with 800 types, or 1.7 s instead of 1.25 s with 800 aliases, which are now resolved for each number). That is under half a millisecond for each error, so it isn't a finding.
+  - **Messages.** They are the same as in the commit before in 1908 generated programs: a union known by its name, an alias, a namespace or not at all, and numbers on their own, negated, in nested `??`, `if`, match, `for` and lists, at properties, defaults, parameters, positional records, content, state and `with`. The units and the case of a number are always replaced together, so one that is reached twice can't mix two unions. No program was found that reaches a number through two unions.
 
 ## Verification Summary
 - RF19 and RF21 are verified. RF20 is reopened: a negative number past the range of `float64` is taken for a positive one, and an integer that the type can't hold is still silent in a branch or after `??`.
 - One new finding, RF22, Low. Neither RF20 nor RF22 rejects a correct program.
 - `unit_literals` (38) and `percentage` (15) pass. `openspec validate` wasn't run, and neither were the viewer's tests: in the viewer only a comment changed.
+
+## Verification Summary (2026-12-28, commit 1945f2b)
+- RF20 and RF22 are verified. The second part of RF20 is tracked in `specs/future.md`.
+- No new findings, and none is open.
+- `unit_literals` (38) and `percentage` (15) pass. `openspec validate` wasn't run, since the command isn't installed here.
