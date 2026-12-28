@@ -192,19 +192,19 @@ impl InferenceContext<'_> {
     }
 
     /// The implicit case of `site` as this module writes it out. The union may be known here only
-    /// under an import's alias, or not at all.
-    fn case_element(&self, site: &ImplicitSite) -> CaseElement {
+    /// under another name, or not at all.
+    fn case_element(&mut self, site: &ImplicitSite) -> CaseElement {
         let ContextualResolution {
             type_name,
             member,
             origin,
         } = &site.case;
-        let name = self
-            .union_defs
-            .iter()
-            .filter(|(_, entry)| entry.origin == *origin)
-            .map(|(name, _)| name.as_str())
-            .min_by_key(|name| (name.len(), *name));
+        let name = match origin {
+            Some(origin) => self
+                .visible_union_name(Some(origin))
+                .or_else(|| self.visible_union_alias(origin)),
+            None => Some(type_name.clone()),
+        };
         match name {
             Some(name) => CaseElement::Start(format!("<{name}.{member} {}=", site.field)),
             None => CaseElement::Unnamed {

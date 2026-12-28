@@ -461,7 +461,7 @@ impl InferenceContext<'_> {
     /// How this file names `case`: qualified where it can name the union.
     pub(super) fn case_reference(&self, entry: &UnionEntry, case: &UnionCaseDef) -> String {
         let shape = entry.shape();
-        let union = match self.visible_union_name(&shape) {
+        let union = match self.visible_union_name(shape.origin()) {
             Some(visible) => visible.to_string(),
             None => self.display_union_name(&shape),
         };
@@ -958,7 +958,7 @@ impl InferenceContext<'_> {
             Some(property) => format!("for the case, write `{property}={name}{values}`"),
             None => {
                 let shape = entry.shape();
-                match self.visible_union_name(&shape) {
+                match self.visible_union_name(shape.origin()) {
                     Some(_) => format!(
                         "for the case, write `{}{values}`",
                         self.case_reference(entry, case)

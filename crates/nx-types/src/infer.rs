@@ -9467,15 +9467,37 @@ impl<'a> InferenceContext<'a> {
             return;
         };
         let prefix = Name::new(prefix);
-        if self.union_defs.contains_key(&prefix)
-            || !self.type_aliases.contains_key(&prefix)
-            || self.resolved_type_aliases.contains_key(&prefix)
+        if !self.union_defs.contains_key(&prefix) {
+            self.resolve_alias(&prefix);
+        }
+    }
+
+    /// Resolves the alias this module knows as `alias`, if it hasn't been.
+    fn resolve_alias(&mut self, alias: &Name) {
+        if !self.type_aliases.contains_key(alias) || self.resolved_type_aliases.contains_key(alias)
         {
             return;
         }
         let before = self.diagnostics.len();
-        self.resolve_named_type(&prefix, &mut FxHashSet::default());
+        self.resolve_named_type(alias, &mut FxHashSet::default());
         self.diagnostics.truncate(before);
+    }
+
+    /// The shortest name of an alias, visible here, of the union declared at `origin`.
+    fn visible_union_alias(&mut self, origin: &DeclaringOrigin) -> Option<Name> {
+        let aliases: Vec<Name> = self.type_aliases.keys().cloned().collect();
+        for alias in &aliases {
+            self.resolve_alias(alias);
+        }
+        aliases
+            .into_iter()
+            .filter(|alias| {
+                matches!(
+                    self.resolved_type_aliases.get(alias),
+                    Some(Type::Union(union)) if union.origin() == Some(origin)
+                )
+            })
+            .min_by_key(|alias| (alias.as_str().len(), alias.to_string()))
     }
 
     /// Converts a type reference, reporting a problem with the reference itself at `span`.

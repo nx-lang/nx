@@ -793,7 +793,7 @@ try {
   await canvas.waitFor({ timeout: 60_000 });
   await page.getByRole("button", { name: "Source", exact: true }).click();
   await draw(
-    '<g.Rectangle x=70 y=5 width=20 height=20 fill=<g.Paint.color color=#0000ff/>/><g.Line x1=0 y1=100 x2=100 y2=0 stroke=<g.Stroke paint=<g.Paint.color color=#000000/> width=2/>/>',
+    '<g.Rectangle x=70 y=5 width=20 height=20 fill=<g.Paint.color color=#0000ff/>/><g.Line x1=0 y1=100 x2=100 y2=0 stroke=<g.Stroke paint=<g.Paint.color color=#000000/> width=2px/>/>',
   );
   await canvas.evaluate((canvas) => {
     const box = canvas.getBoundingClientRect();

@@ -98,8 +98,8 @@ pub(super) struct CaseSite {
 }
 
 impl UnsuffixedNumber {
-    /// The error, or `None` when the type rejects the number itself and no unit helps, so that the
-    /// error for its value is enough.
+    /// The error, or `None` when the number is itself outside the constraint and no unit helps, so
+    /// that the error for its value is enough.
     fn message(&self) -> Option<String> {
         let Self { value, units, .. } = self;
         let unnamed = units.iter().find_map(|offered| match &offered.written {
@@ -140,9 +140,14 @@ impl UnsuffixedNumber {
                 }
                 None => format!("the type takes {names}"),
             };
+            // Its digits aren't known; see `unsuffixed_numbers_in`.
+            let number = match value.to_f64().is_infinite() {
+                true => "this number".to_string(),
+                false => format!("`{value}`"),
+            };
             return self
-                .accepts(value)
-                .then(|| format!("`{value}` needs a unit here; {help}"));
+                .is_within_constraints(value)
+                .then(|| format!("{number} needs a unit here; {help}"));
         }
         Some(format!(
             "`{value}` needs a unit here; write {}",
@@ -152,9 +157,12 @@ impl UnsuffixedNumber {
 
     /// Whether every type the number has to fit holds `value`.
     fn accepts(&self, value: &Decimal) -> bool {
+        self.types.iter().all(|(base, _)| holds(*base, value)) && self.is_within_constraints(value)
+    }
+
+    fn is_within_constraints(&self, value: &Decimal) -> bool {
         self.types.iter().all(|(base, interval)| {
-            holds(*base, value)
-                && super::constraints::constant_satisfies(value.to_f64(), *base, interval)
+            super::constraints::constant_satisfies(value.to_f64(), *base, interval)
         })
     }
 }
@@ -345,8 +353,9 @@ impl InferenceContext<'_> {
     }
 
     /// Notes each number other than 0 that `expr` writes without a unit where `expected` needs one,
-    /// for [`Self::report_missing_units`], and that `expr` is where units are taken. `case` is given where `expected` is the type of the
-    /// implicit case's field, and the number is written at the union.
+    /// for [`Self::report_missing_units`], and that `expr` is where units are taken. `case` is given
+    /// where `expected` is the type of the implicit case's field, and the number is written at the
+    /// union.
     ///
     /// <para>`duration=250` doesn't say whether that is milliseconds or seconds. Only a number that
     /// is itself the value is noted: one in arithmetic may be a count, as in `used / 40`.</para>
@@ -520,6 +529,10 @@ impl InferenceContext<'_> {
                     base != Primitive::Int32 || i32::try_from(*value).is_ok()
                 },
             )),
+            // A number that large is infinite by now, and any other that is stands for it.
+            ast::Expr::Literal(Literal::Float(value)) if value.0.is_infinite() => {
+                Some((format!("{sign}1e400"), base.is_float()))
+            }
             ast::Expr::Literal(Literal::Float(value)) => {
                 Some((format!("{sign}{}", value.0), base.is_float()))
             }

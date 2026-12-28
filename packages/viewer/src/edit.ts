@@ -249,7 +249,7 @@ export function exactlyInUnit(text: string, factor: number): string | undefined 
   if (unit.digits === 0n) {
     return undefined;
   }
-  // Past any float's range the number is an error, and writing it out could take gigabytes.
+  // Nobody means a number past any float's range, and writing it out could take gigabytes.
   if (Math.abs(value.exponent) > MOST_ZEROS) {
     return undefined;
   }

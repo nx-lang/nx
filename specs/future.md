@@ -2590,3 +2590,10 @@ and `provide` declarations are not items. Its types are checked.
 - **Props that no caller writes.** `...props` reads each of a base's props for each element, most of them at
   their defaults. The risks in the change's design have what that costs.
 - **`T.Props` in host types.** `typegen` emits none, so a host can't build a shared look in its own language.
+
+## Editor Hints At Overrides
+
+Visual edits a number at `env.radius.md=8px`, in an `env.Update` and in `{base with { … }}` with its type's units
+and bounds, but without the hints (`step`, `min`, `max`, choices) that a `visualizer` gives the type's alias. The source
+tree describes such a place with the checker's type, which no longer has the alias's name. Naming the alias
+there would give the hints, and design tokens of that type could be offered in these places too.

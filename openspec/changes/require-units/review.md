@@ -184,7 +184,7 @@
 
 **How it was checked:** about 90 small programs through `nxlang run` and `nxlang codegen`, the viewer driven in jsdom from its own test build, the tests of nx-types and nx-syntax for units, implicit cases and queries, the viewer's editing tests, and the website's code block check.
 
-### 🟡 Fixed - RF16 Visual can't edit a number with its unit at an environment override or in `with { … }`
+### ✅ Verified - RF16 Visual can't edit a number with its unit at an environment override or in `with { … }`
 - **Severity:** High
 - **Confidence:** High (tried)
 - **Evidence:** The unit is now required at `env.radius.md=8px`, but the viewer doesn't know the type of that place, so it refuses the unit. Opening the value and typing `12`:
@@ -203,20 +203,23 @@
   The lookup is older than this change, but until now these places were written as plain numbers, which Visual could edit. Overriding spacing, radii, font sizes and durations is the main use of `@nx/design`, and after this change every valid one other than 0 is read-only in Visual. The last row also breaks "The editor SHALL NOT commit a number other than 0 without a unit there".
 - **Recommendation:** Give these places their type: the source tree could carry the property's type, `units`, `unitsOptional` and bounds on the attribute node of such an override, for `placeOf` and `declaredType` to use. Its literal already has the `suffix`, the `factor` and a `type` without the alias's name. If that is too much for this change, accept the suffix that the value already has where nothing is known about the place, so that `8px` can become `12px`, and track the rest in `specs/future.md`. Add a test for an `env.` attribute, a dotted `env.Update` property and a `with` block.
 - **Fix:** The checker keeps the type expected of each value where one with units is, and the source tree puts it, with its bounds and units, on the value (`place`) where no declaration in the table lists the property. The viewer reads the place from there. Tests in `source_tree_tests.rs` (`a_value_with_units_says_what_an_unlisted_place_expects`) and `editing.test.ts` ("a unit at a place its element doesn't declare") cover `env.` attributes, `provide`, dotted and undotted `env.Update` properties, `with` blocks with dotted properties and lists, plain numbers and 0. `<Card.Update inner.pad=7px />` is not among them: the checker rejects it ("Record 'Card.Update' has no field 'inner.pad'"). The source-tree and viewer deltas say it.
+- **Verification:** Verified by trying it. About 60 values in jsdom, each opened, typed over, stepped or both, then written back with the service's own edit and checked again: `env.x=`, dotted and nested records, top-level and in elements inside components and conditions; `provide env.x=` and `provide env with { … }`; `<env.Update …/>`; `with` blocks, dotted, nested, chained, in lists and on an imported value; braced values, lists, optional properties, optional units, several units with factors (`5s`, `2KB`, `2h`), `float32`, `int` and negative ranges, and unions with an implicit case. Every edit kept or added the unit, kept to the type's bounds and was accepted. The one exception is a plain number at a union whose other case takes the unit, which stays as written, as the delta says. `place` was only on values that no declaration lists. At a union the node carries none, and the viewer finds the units through the case, so nothing is missing there. A name such as `env.radius.md={env.space.md}` offers no Replace with value, as before, since that needs a listed property. RF21 is what is left of the difference from a listed property.
 
-### 🟡 Fixed - RF17 A number with a huge exponent makes the whole Visual view throw
+### ✅ Verified - RF17 A number with a huge exponent makes the whole Visual view throw
 - **Severity:** Low
 - **Confidence:** High (tried)
 - **Evidence:** `exactlyInUnit` writes the number out in full with `"0".repeat(exponent)` and `padStart(1 - exponent)` (packages/viewer/src/edit.ts). For `let r: R = 1.0e999999999` with `type R = float64 units { %=0.01 }`, `editTargets` throws `RangeError: Invalid string length`. The same happens for `1.0e-999999999`. `editTargets` runs over the whole tree, so one such number stops the view from drawing, not only its editor. The number is an error in the program anyway, but the view is meant to draw while the source has errors. An exponent of 50000000 doesn't throw and builds a string of 50 MB.
 - **Recommendation:** Return `undefined` where the exponent is outside what a `float64` holds, for example beyond ±400, so that the number stays as written. Add it to the tests, which don't cover `exactlyInUnit` with an exponent or hex.
 - **Fix:** `exactlyInUnit` returns nothing where the exponent is beyond ±400. Tested with exponents, hex and the numbers above.
+- **Verification:** Verified. `editTargets` answers for `1.0e999999999`, `1.0e-999999999` and 0 with such an exponent, as a `let`, a property and an override, with and without a suffix. `1.0e400` gives 403 characters, `1.0e-7` and `1.0e21` still convert, and typing and stepping don't throw. That such a number "is an error in the program anyway", here and in the new comment, is wrong: see RF20.
 
-### 🟡 Fixed - RF18 The case that the error offers isn't in scope when the union comes through an import alias
+### ✅ Verified - RF18 The case that the error offers isn't in scope when the union comes through an import alias
 - **Severity:** Low
 - **Confidence:** High (tried)
 - **Evidence:** With `import "./lib.nx" as lib`, where `lib` has `type Len = | implicit part { value: Rate } | percent { value: float64 } units { % }` and `type Fade = { … len?: Len }`, `<lib.Fade len=0.3 />` reports "write `<Len.part value=30% />` (the same value)". Written so, it is two errors: `Len.part` isn't known, and "Nothing here says what `%` means in `30%`". `<lib.Len.part value=30% />` is accepted. At `let b: lib.Len = 0.2` the message is right, since the annotation has the alias. `ImplicitSite::case_name` spells the union as the property's declaration does (crates/nx-types/src/infer/implicit.rs). The delta says "The error SHALL offer only what is accepted there".
 - **Recommendation:** Spell the union as this module can name it, with its import alias. Where the module can't name it, name the units instead of offering the element.
 - **Fix:** The element has the name that the module knows the union by, `lib.Len.part` or a selective import's `S.Len.part`. Where it has none, the error says so and names the units, and doesn't offer `250s` alone, which is another value. `the_advice_names_the_case_as_the_module_can` in `percentage.rs` also checks that the offered element is accepted.
+- **Verification:** Verified. I followed every choice offered under a plain import, `import … as lib`, `S.Len`, `F.Len`, two libraries that both have a `Len`, lists, `with` and `let w: lib.Len`, for `0.3` and `20`, and beside a component, a value or a parameter called `Len`: all are accepted. Where the module can't name the union, or its own type is called `Len`, the error offers nothing. One case is left, RF19.
 
 ## Implementation Review Summary
 - Three findings. The checker held up: no number slipped through at any site that the delta covers, no correct program was rejected, and no number was reported twice. RF16 should be fixed before merging or accepted by the owner, since it takes away editing that works today. RF17 and RF18 are small.
@@ -229,3 +232,32 @@
 - **`optional` and `units` as names:** type, field, parameter, element property, `let`, and union case, implicit or not. Half-typed clauses give one error and leave the next declaration alone.
 - **Viewer** (by the code, its tests and a dump of the edit targets): converted opening, no edit without a change, cancelling a live edit back to the source's text, lists' items, a union's implicit field, a unit that another case takes, choices and Replace with value.
 - **Docs and examples:** the website's 321 code blocks pass, and no example in the repository has a `missing-unit` error.
+
+## New Findings Discovered During 2026-12-28 12:54 Verification
+
+**Scope:** commit 9ce977e, the fix of RF16 to RF18.
+
+### 🟡 Fixed - RF19 The error says the module has no name for a union that it knows by an alias
+- **Severity:** Low
+- **Confidence:** High (tried)
+- **Evidence:** `lib.nx` has `type Len = | implicit part { value: Percentage } | percent { value: float64 } units { % }`, `type Part = Len` and `type W = { p?: Part }`, all exported. After `import { W, Part } from "./lib.nx"`, `<W p=0.3 />` reports "`Len.part` takes `%`, but this module has no name for `Len`". `<W p=<Part.part value=30% /> />` is accepted there, so the module does have a name. The same goes for `let w: Part = 0.3`, where the reader wrote the name. `case_element` looks only among the unions (`union_defs` in crates/nx-types/src/infer/implicit.rs), which hold no aliases. The delta says "by the name that the module knows the union by. Where it has no name for it, the error SHALL say so".
+- **Recommendation:** Where no union entry is found, look for an alias in scope that leads to the union, and offer the case by it. Otherwise narrow the delta to the union's own name and drop "has no name for", for example "`Len.part` takes `%`; import `Len` to write it".
+- **Fix:** Where the module has no name of its own or from an import for the union, the error uses the shortest alias in scope that leads to it, `<Part.part value=30% />`. `the_advice_names_the_case_as_the_module_can` has the case, and follows the advice. The delta says "an alias included".
+
+### 🟡 Fixed - RF20 A large number without a unit is accepted silently
+- **Severity:** Low
+- **Confidence:** High (tried)
+- **Evidence:** Found while checking RF17, whose finding and whose new comment in `exactlyInUnit` ("Past any float's range the number is an error") assume that the checker rejects such a number. The cause is older than the fix, in the change's own `accepts` and `holds` (crates/nx-types/src/infer/units.rs). At `type R = float64 units { px }`, `1.0e23`, `1.0e30` and `1.0e999` give no error at all, and the last evaluates to `inf`. At a `float32` with units, so do `16777217.0` and `1.0e11`. `holds` refuses a whole number that isn't exact at the type, so `message` finds nothing to offer, takes the number to have an error of its own, and stays silent. A real literal has no such error: only integers and numbers with a suffix have to be exact. The requirement exempts "a number that is an error because the type can't hold it", which these are not. It is RF1's silence, for numbers that hardly anyone writes with a unit.
+- **Recommendation:** In `message`, stay silent only where the number does have an error of its own, that is an inexact integer or one outside the constraint. For a real number, name the type's units, since `1.0e23px` is an error too. Correct the comment. If it isn't worth fixing, say so in the delta.
+- **Fix:** The error is left out only where the number is outside the constraint, or is an integer that the type can't hold, which has its own error. Any other number with nothing to offer gets the type's units: "`16777217` needs a unit here; the type takes `px`". One past the range of `float64`, whose digits are gone by then, is "this number". Test `a_number_past_exact_ones_needs_a_unit_too`. The comment in `exactlyInUnit` is corrected.
+
+### 🟡 Fixed - RF21 An override doesn't edit with the hints that its type's alias has
+- **Severity:** Low
+- **Confidence:** High (tried)
+- **Evidence:** With `type Time = float64 where finite && >= 0.0 units { ms s=1000 }` and `visualizer Time = <ValueVisualizer step=50 max=500 />`, the target of `<T t=5ms />` and of `<T.Update t=5ms />` has the step 50 and the maximum 500. That of `<Box env.slow=5ms />` and of `{base with { t=5ms }}` has neither, so it steps by 1 with no maximum. `place.type` is the type written out, `float64 where finite && >= 0.0`, without the alias, so `hintsOf` finds no visualizer. Nothing invalid is written, and these places had no hints before this change either. The deltas don't say that they lack them. `@nx/design` has no such hints, so only a document's own aliases are affected.
+- **Recommendation:** Track it in `specs/future.md`, or let `place` carry the editor hints of the property's declared type.
+- **Fix:** Tracked in `specs/future.md`, as recommended: the checker's types don't have the alias's name.
+
+## Verification Summary
+- RF16, RF17 and RF18 are verified by trying them. The tests for them pass: `unlisted_place`, all of `percentage` and the viewer's `editing.test.js` (153). `openspec validate` wasn't run again, since the command isn't installed here.
+- Three new findings are open, all Low. None writes an invalid number from Visual or rejects a correct program, and none has to hold up the merge.

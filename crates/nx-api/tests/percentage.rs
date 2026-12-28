@@ -312,6 +312,7 @@ fn the_advice_keeps_the_union_s_case() {
 fn the_advice_names_the_case_as_the_module_can() {
     let library = "export type Len =\n  | implicit part { value: Percentage }\n  \
                    | percent { value: float64 } units { % }\n\
+                   export type Part = Len\n\
                    export type Fade = { len?: Len }\n\
                    type Duration = float64 units { ms  s=1000 }\n\
                    export type Wait =\n  | implicit after { delay: Duration }\n  \
@@ -336,6 +337,11 @@ fn the_advice_names_the_case_as_the_module_can() {
             "import { Fade, Len as S.Len } from \"./lib.nx\"",
             "Fade",
             "write `<S.Len.part value=30% />` (the same value)",
+        ),
+        (
+            "import { Fade, Part } from \"./lib.nx\"",
+            "Fade",
+            "write `<Part.part value=30% />` (the same value)",
         ),
         (
             "import { Fade } from \"./lib.nx\"",
