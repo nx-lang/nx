@@ -291,7 +291,7 @@ pub enum Type {
     /// Produced by inference for `Expr::SuffixedLiteral`, whose meaning only the site gives, and
     /// for every form through which a site's type reaches such a literal: an `if` with one in a
     /// branch, a list with one among its items. The site resolves it, and a place that supplies no
-    /// type reads a percentage as a fraction and reports any other unit.
+    /// type reports it.
     PendingUnits,
 
     /// A numeric primitive narrowed to an interval, given units, or both.

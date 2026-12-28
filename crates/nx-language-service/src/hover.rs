@@ -56,8 +56,10 @@ pub(crate) fn implicit_case_note(read: &ImplicitCase) -> String {
 }
 
 /// A `units` clause with the space before it, or nothing.
-fn units_suffix(units: Option<&UnitsClause>) -> String {
-    units.map_or_else(String::new, |units| format!(" {}", units.spelling()))
+fn units_suffix(units: Option<&UnitsClause>, on_alias: bool) -> String {
+    units.map_or_else(String::new, |units| {
+        format!(" {}", units.spelling(on_alias))
+    })
 }
 
 /// An alias's target as the alias writes it, with its units: `float64 units { ms  s=1000 }`.
@@ -65,7 +67,7 @@ pub(crate) fn alias_target(alias: &TypeAlias) -> String {
     format!(
         "{}{}",
         type_ref_display(&alias.ty),
-        units_suffix(alias.units.as_ref())
+        units_suffix(alias.units.as_ref(), true)
     )
 }
 
@@ -367,7 +369,7 @@ fn union_signature(union_def: &UnionDef) -> String {
                 "{implicit}{} {{ {} }}{}",
                 case.name.as_str(),
                 fields,
-                units_suffix(case.units.as_ref())
+                units_suffix(case.units.as_ref(), false)
             )
         })
         .collect::<Vec<_>>();

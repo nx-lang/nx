@@ -3755,7 +3755,8 @@ mod tests {
     fn hover_shows_what_a_unit_means() {
         const TYPES: &str = "type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }\n\
                              type Angle = float64 units { deg  turn=360 }\n\
-                             type Length = | auto | px { value: float64 } units { px  in=96 }\n\
+                             type Percent = float64 units { %=1 }\n\
+                             type Length = | auto | px { value: float64 } units { px  in=96 } | percent { value: float64 } units { % }\n\
                              type Fade = { time: Duration  turn: Angle = 0  width: Length = auto }\n";
         for (source, expected) in [
             (
@@ -3771,7 +3772,7 @@ mod tests {
                 "```nx\n<Length.px value=192 />\n```",
             ),
             (
-                "let half = 5⟨cursor⟩0%",
+                "let half = {3.0 * 5⟨cursor⟩0%}",
                 "```nx\n(number) 0.5: float64\n```",
             ),
             (
@@ -3779,8 +3780,12 @@ mod tests {
                 "type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }",
             ),
             (
+                "let p: Per⟨cursor⟩cent = 0",
+                "type Percent = float64 units { %=1 }",
+            ),
+            (
                 "let l: Len⟨cursor⟩gth = auto",
-                "  | px { value:float64 } units { px  in=96 }",
+                "  | px { value:float64 } units { px  in=96 }\n  | percent { value:float64 } units { % }",
             ),
             (
                 "let fade = <Fade time=0 tu⟨cursor⟩rn=0 />",

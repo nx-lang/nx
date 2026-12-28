@@ -29,10 +29,11 @@ pub struct UnitsClause {
 }
 
 impl UnitsClause {
-    /// The clause as the style guide writes it: `units { ms  s=1000 }`.
-    pub fn spelling(&self) -> String {
+    /// The clause as the style guide writes it: `units { ms  s=1000 }`. `on_alias` is whether it
+    /// belongs to a numeric alias, where `%` always states its factor.
+    pub fn spelling(&self, on_alias: bool) -> String {
         let units = self.units.iter().map(|unit| match unit.factor.as_str() {
-            "1" => unit.name.to_string(),
+            "1" if !on_alias || unit.name.as_str() != "%" => unit.name.to_string(),
             factor => format!("{}={factor}", unit.name),
         });
         format!("units {{ {} }}", units.collect::<Vec<_>>().join("  "))

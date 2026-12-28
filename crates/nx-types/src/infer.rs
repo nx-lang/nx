@@ -542,6 +542,12 @@ pub struct InferenceContext<'a> {
     unit_literals: FxHashMap<ExprId, UnitLiteral>,
     /// The numbers with a unit that were reported to mean nothing where they are written.
     rejected_unit_literals: FxHashSet<ExprId>,
+    /// The percentages read as hundredths because they scale a number.
+    scaling_percentages: FxHashSet<ExprId>,
+    /// The values written at the number of a union case that lists `%`.
+    percent_case_values: FxHashSet<ExprId>,
+    /// Whether the units being resolved are of one of [`Self::percent_case_values`].
+    in_percent_case: bool,
     /// The matches that leave a value unmatched without an `else`, so that they also give the empty
     /// value. A site that gives an arm its type types the match again.
     uncovered_matches: FxHashSet<ExprId>,
@@ -668,6 +674,9 @@ impl<'a> InferenceContext<'a> {
             loop_keys: FxHashMap::default(),
             unit_literals: FxHashMap::default(),
             rejected_unit_literals: FxHashSet::default(),
+            scaling_percentages: FxHashSet::default(),
+            percent_case_values: FxHashSet::default(),
+            in_percent_case: false,
             uncovered_matches: FxHashSet::default(),
             implicit_cases: FxHashMap::default(),
             unknown_implicit_values: FxHashMap::default(),
@@ -959,7 +968,7 @@ impl<'a> InferenceContext<'a> {
     }
 
     /// Infers the type of an expression written where nothing is expected of its type: a number
-    /// with a unit there is a fraction, for a percentage, or an error.
+    /// with a unit there is an error.
     pub fn infer_expr(&mut self, expr_id: ExprId) -> Type {
         match self.infer_for_site(expr_id) {
             Type::PendingUnits => self.resolve_units(expr_id, &UnitSite::Untyped),
@@ -5864,6 +5873,12 @@ impl<'a> InferenceContext<'a> {
         };
         let property_paths = self.property_paths_for_entries(element.property_entries());
         self.report_duplicate_property_paths(&property_paths, &element.tag);
+        if case.lists_unit("%") {
+            let written = property_paths.iter().flat_map(PropertyPath::written);
+            self.percent_case_values
+                .extend(written.map(|property| property.value));
+            self.percent_case_values.extend(&element.content);
+        }
 
         let content_from_body = if !element.content.is_empty() {
             if let Some(content_name) = spec.content_property.as_ref() {
@@ -8943,6 +8958,9 @@ impl<'a> InferenceContext<'a> {
                         // where it was written.
                         let expected = self.property_slot_type(field.span, &field.name, &field.ty);
                         if let Some(default_expr) = field.default {
+                            if case.lists_unit("%") {
+                                self.percent_case_values.insert(default_expr);
+                            }
                             let actual = self.infer_for_site(default_expr);
                             self.check_typed_binding_for(
                                 Some(default_expr),

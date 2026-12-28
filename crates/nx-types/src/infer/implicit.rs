@@ -437,6 +437,11 @@ impl InferenceContext<'_> {
             return true;
         }
         self.unknown_implicit_values.remove(&expr);
+        if let Some((meaning, case)) = self.percent_at_union(site) {
+            if self.report_scaling(expr, &meaning, case.as_deref()) {
+                return false;
+            }
+        }
 
         let (item, occurrence) = written.split();
         let mut item_check = None;
@@ -567,6 +572,25 @@ impl InferenceContext<'_> {
             }
             _ => UnitSite::Type(site.field_ty.clone()),
         }
+    }
+
+    /// What `%` means at the union of `site`, when a case of it lists `%` or its implicit case's
+    /// field has a percentage of its own, and how to write a computed one as a case.
+    fn percent_at_union(&mut self, site: &ImplicitSite) -> Option<(String, Option<String>)> {
+        let Type::Union(union) = &site.union else {
+            return None;
+        };
+        let entry = self.union_entry_for(&union.name, union.origin()).cloned()?;
+        let Some(case) = entry.def.cases.iter().find(|case| case.lists_unit("%")) else {
+            return Some((Self::own_percent(&site.field_ty)?, None));
+        };
+        let name = format!("{}.{}", site.union_name, case.name);
+        let fields = self.case_fields(&entry, case);
+        let field = fields.first().map(|field| &field.name)?;
+        Some((
+            format!("`%` is a `{name}`"),
+            Some(format!("<{name} {field}={{…}} />")),
+        ))
     }
 
     /// The suffixes a number written at `ty` takes from its own declaration: a numeric type's

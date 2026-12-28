@@ -17,7 +17,8 @@ type Hidden = float32 units { deg  turn=360 }
 export let delay: Duration = 200
 export let angle(): Hidden = { 90 }
 export let turned: Hidden = {angle()}
-export type Box = { width: Length  delay: Duration = 0  opacity: float32 where in 0.0..=1.0 = 1 }
+type Opacity = float32 where in 0.0..=1.0 units { %=0.01 }
+export type Box = { width: Length  delay: Duration = 0  opacity: Opacity = 1 }
 export type Grid = { columns: Track+ }
 export let wait(d: Duration = 1s): float64 = { d }
 export let derived = {delay}
@@ -70,7 +71,8 @@ fn a_program_with_units_is_the_program_it_spells() {
     let declare = |wait: &str, tint: &str| {
         format!(
             "import {{ Duration }} from \"./lib/ui.nx\"\n\
-             type Fade = {{ time: Duration = {wait}  to: float32 where in 0.0..=1.0 = {tint} }}\n\
+             type Fade = {{ time: Duration = {wait}  to: Tint = {tint} }}\n\
+             type Tint = float32 where in 0.0..=1.0 units {{ %=0.01 }}\n\
              let fade(time: Duration = {wait}): Fade = {{ <Fade time={{time}} /> }}\n\
              let root() = {{ fade() }}"
         )

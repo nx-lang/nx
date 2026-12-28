@@ -197,7 +197,7 @@ fn a_suffix_no_case_lists_is_read_at_the_implicit_field() {
         "5kg",
         &["`ms` and `s`"],
     );
-    // A percentage is a fraction at a plain number, and at such a union only a case can say so.
+    // At such a union only a case can say what a percentage is.
     let pixels = "type Pixels = | implicit px { value: float64 } | none\n";
     reported(
         &format!("{pixels}let x: Pixels = 50%"),
@@ -213,7 +213,22 @@ fn a_suffix_no_case_lists_is_read_at_the_implicit_field() {
             &["cannot be part of a sum", "`Length`"],
         );
     }
-    accepted("let x: Length = {n * 50%}");
+    // Neither can a product be told from a percentage where a case lists `%`.
+    for product in [
+        "n * 50%",
+        "n * 50% - 8",
+        "n * (1 - 50%)",
+        "if true { n * 50% } else { 12 }",
+    ] {
+        reported(
+            &format!("let x: Length = {{{product}}}"),
+            "unit-literal-type-mismatch",
+            "50%",
+            &["write `0.5`", "`<Length.percent value={…} />`"],
+        );
+    }
+    accepted(&format!("{pixels}let x: Pixels = {{n * 50%}}"));
+    accepted("let half: float64 = {n * 50%}\nlet x: Length = {half}");
 }
 
 #[test]

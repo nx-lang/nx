@@ -74,8 +74,8 @@ rejected naming both types. Division of two integers is integer division (`7 / 2
 floating-point operand it is not (`7 / 2.0` is `3.5`). Division or remainder by zero is a runtime
 error.
 
-A number with a unit takes the units of the operand beside it, `d > 1.5s`, except that beside `*` and
-`/` a percentage is a fraction, `d * 50%`. See
+A number with a unit takes the units of the operand beside it, `d > 1.5s`. Beside `*` and `/` a
+percentage scales instead, `d * 50%`, unless the expected type gives `%` another meaning. See
 [Units in expressions](/reference/syntax/types#units-in-expressions).
 
 ### String concatenation

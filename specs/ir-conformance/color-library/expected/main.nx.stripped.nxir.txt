@@ -1,6 +1,6 @@
 module main.nx fingerprint 12664475932977118492
-links @nx/color/operations.nx version "bc68e154ee3da773" fingerprint 5201228338124772905
-links @nx/color/color.nx version "bc68e154ee3da773" fingerprint 8882983819328814831
+links @nx/color/operations.nx version "9c3be6b2c92a01a7" fingerprint 3657904528289623829
+links @nx/color/color.nx version "9c3be6b2c92a01a7" fingerprint 2607636142431139795
 entrypoints functions [root named operations] components []
 
 function root() =

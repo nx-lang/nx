@@ -427,6 +427,9 @@ type Length =
 Prefer a number with its unit, `duration=1.5s` or `opacity=50%`, where the type takes one. It says
 what the number means without a look at the type.
 
+List `%` on a number type whose values are shares, rates or multiples, such as an opacity, a tax rate or a line
+height: `type TaxRate = float64 units { %=0.01 }`. Leave it out for coordinates, lengths, angles and counts.
+
 ## Union cases
 
 Write a case by its [short name](/reference/syntax/types#short-case-names) where its type is expected, and

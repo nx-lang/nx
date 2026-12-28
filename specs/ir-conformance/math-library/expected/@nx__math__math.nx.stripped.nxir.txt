@@ -1,4 +1,4 @@
-module @nx/math/math.nx fingerprint 7963937948937048613
+module @nx/math/math.nx fingerprint 7505893694725225352
 requires standard-math-v1
 entrypoints functions [sin cos tan asin acos atan atan2 sqrt hypot abs sign min max clamp floor ceil round roundTiesToEven trunc degreesToRadians radiansToDegrees lerp] components []
 
@@ -70,6 +70,8 @@ function degreesToRadians(x: float64): float64 =
 
 function radiansToDegrees(x: float64): float64 =
   math.radiansToDegrees(x)
+
+alias Position
 
 function lerp(a: float64, b: float64, t: float64): float64 =
   math.lerp(a, b, t)

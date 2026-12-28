@@ -101,7 +101,7 @@ Constructors accept float64 calculations, validate before narrowing, and round t
 | `oklch(l,c,h,alpha=1)` | `Color.oklch` | Lightness 0..1, nonnegative chroma, hue degrees |
 
 Every channel also takes a [percentage](/reference/syntax/types#units), and every hue `deg` or
-`turn`, so a color can be written as CSS writes it. 100% is the end of the channel's range: 255 for
+`turn`, so a color can be written as CSS writes it. So do amounts and weights: `lighten(x, 10%)`. 100% is the end of the channel's range: 255 for
 `rgb`, 1 for the rest, and 0.4 for Oklab's `a` and `b` and Oklch's chroma, as in CSS.
 
 ```nx

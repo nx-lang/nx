@@ -484,6 +484,16 @@ impl UnionCaseDef {
     pub fn is_fieldless(&self) -> bool {
         self.fields.is_empty()
     }
+
+    /// Whether a number with the suffix `unit` is written as this case.
+    pub fn lists_unit(&self, unit: &str) -> bool {
+        self.units.iter().any(|clause| {
+            clause
+                .units
+                .iter()
+                .any(|listed| listed.name.as_str() == unit)
+        })
+    }
 }
 
 impl UnionDef {

@@ -546,26 +546,40 @@ A case without the clause takes no suffix, whatever its name, and two cases of a
 the same unit. To let a plain `width=120` be a case too, mark one [implicit](#implicit-cases).
 
 ### Percentages
-At a floating-point type with no `units`, `n%` is `n / 100`, so an opacity reads as people write it.
-A type can store percentages another way by listing `%`, and one that lists other units takes `%`
-only if it lists it too:
+`%` is a unit like any other: a type takes it only if it lists it. That way `x=50%` can't pass as 0.5 where a
+coordinate is meant. A type whose values are fractions says that 1% is 0.01, and one that stores them
+another way gives another factor:
 
 ```nx
-type Channel = float64 units { %=2.55 }
+type Opacity = float64 where in 0.0..=1.0 units { %=0.01 }
+type TaxRate = float64 units { %=0.01 }
+type Channel = float64 units { %=2.55 }     // 0 to 255
 
 type Paint = {
-  opacity: float64 where in 0.0..=1.0 = 100%
+  opacity: Opacity = 100%
   red: Channel = 0
 }
 
 let paint = <Paint opacity=85% red=50% />     // 0.85 and 127.5
+let rate: TaxRate = 22%                       // 0.22
 ```
 
-Where nothing declares a type, `let half = 50%` is the `float64` 0.5, and any other suffix asks for a
-type annotation. In a string, write quotes: `label="50%"`.
+On a number type `%` always needs its factor, since `units { % }` would store 8 for `8%`. A union case, like
+`percent` above, may leave it out.
+
+A type without units takes no `%`, and neither does a value without a type:
+
+```nx invalid
+type Offset = { x: float64  y: float64 }
+
+let offset = <Offset x=50% y=0 />     // unknown-unit: write 0.5, or give x a type that lists %
+let half = 50%                        // unit-literal-without-type
+```
+
+In a string, write quotes: `label="50%"`.
 
 ### Units in expressions
-Beside `*` and `/`, a percentage is always a fraction. Beside `+`, `-` and the comparisons, a suffix
+Beside `*` and `/`, a percentage scales: it is a fraction, whatever the other operand's type. Beside `+`, `-` and the comparisons, a suffix
 takes the units of the other operand, and a chain of `+` and `-` those of its first operand that has
 any:
 
@@ -575,7 +589,15 @@ type Duration = float64 units { ms  s=1000 }
 let later(d: Duration): Duration = { d + 1s + 50ms }     // d + 1050
 let half(d: Duration): Duration = { d * 50% }            // d * 0.5
 let long(d: Duration): boolean = { d > 1.5s }            // d > 1500
+let discounted(price: float64) = { price * (1 - 20%) }   // price * 0.8
 ```
+
+A sum made only of written numbers, such as `1 - 20%`, scales too. Beside any other value a percentage needs a
+type that lists `%`, so `price + 10%` is an error: it could be read as 10% more. Write `price * 110%`.
+
+A percentage doesn't scale where the expected type gives `%` another meaning. At the `Length` above,
+`width={size * 50%}` could be half of `size` or 50 percent, so it is an error. Write `width={size * 0.5}`, or the
+case, `<Length.percent value={…} />`.
 
 `%` right after a number is a percentage, so write the remainder with spaces: `10 % 3`, `10 % -n`. After a
 name nothing changes: `i%2` is the remainder. Match patterns and `where` bounds take plain numbers.

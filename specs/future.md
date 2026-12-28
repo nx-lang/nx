@@ -2469,6 +2469,9 @@ wide-gamut color, and the playground and Visual tools around them.
 `add-unit-literals` gave numbers a suffix, `50%`, `12px`, `1.5s`, that the type of the site gives a
 meaning to. Left for later:
 
+- A public type of fractions, `float64 units { %=0.01 }`, in the standard library, if many projects declare
+  the same alias.
+- `units` on a type written in place, `opacity: float64 units { %=0.01 }`.
 - Suffixes in `where` bounds and match patterns, `where in 0%..=100%`.
 - Printing evaluated values with suffixes, and completing suffixes in the editor.
 - Textual JSON forms such as `"50%"` (NXE18 in `docs/drawn-ui-proposal-nx-enhancements.md`).

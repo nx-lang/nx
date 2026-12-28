@@ -374,7 +374,7 @@ fn a_negative_number_only_where_the_grammar_takes_one() {
 #[test]
 fn a_number_with_a_unit() {
     let source =
-        "type T = { opacity: float64  width: float64 }\nlet v = <T opacity=50% width=12 />\n\
+        "type Opacity = float64 units { %=0.01 }\ntype T = { opacity: Opacity  width: float64 }\nlet v = <T opacity=50% width=12 />\n\
                   let turns = { 0deg 90deg }\n";
     let after = edited(source, "v.value.opacity.value", number("60%"));
     assert!(after.contains("opacity=60% width"), "{after}");

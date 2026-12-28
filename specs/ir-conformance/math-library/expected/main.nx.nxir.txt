@@ -1,5 +1,5 @@
 module main.nx fingerprint 10820066715230863280
-links @nx/math/math.nx version "7d750052efed5e6f" fingerprint 7963937948937048613
+links @nx/math/math.nx version "31f8928553201096" fingerprint 7505893694725225352
 entrypoints functions [root] components []
 
 function root(): float64 @2:1-2:59 =

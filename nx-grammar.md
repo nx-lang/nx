@@ -110,7 +110,8 @@ TypeAliasDefinition ::=
     [VisibilityModifier] "type" Identifier "=" TypeDeclaration [UnitsClause]
 
 (* The suffixes a numeric alias or a union case takes, `units { ms  s=1000 }`: each unit is ASCII
-   letters or "%", and its factor, 1 when left out, turns one of it into the stored number. "units"
+   letters or "%", and its factor turns one of it into the stored number; it is 1 when left out, which "%"
+   on a numeric alias may not do. "units"
    is a keyword only here. The parser reads an empty clause, any name and any number, and validation
    reports those that are not at least one unit, a unit's name and a positive factor, or that repeat
    a unit, as `invalid-units`. Analysis accepts a clause only on an alias of a numeric type with no

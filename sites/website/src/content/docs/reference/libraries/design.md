@@ -26,16 +26,16 @@ whether HTML, drawn UI or a native toolkit.
 Each type maps to one [DTCG 2025.10](https://www.designtokens.org/) type, so tools can export
 tokens directly. The aliases are transparent: `padding=12` is valid where a `Spacing` is expected,
 and only tools see the difference. Those that measure something take a
-[unit](/reference/syntax/types#units): `padding=12px`, `duration=1.5s`. An `Opacity` takes a percentage,
-`opacity=50%`.
+[unit](/reference/syntax/types#units): `padding=12px`, `duration=1.5s`. `Opacity` and `LineHeight` take a
+percentage: `opacity=50%`, `lineHeight=150%`.
 
 | Type | Values | DTCG type |
 | --- | --- | --- |
 | `Color` | `@nx/color`'s `Color`, in any space | `color` |
 | `Spacing`, `Radius`, `BorderWidth` | finite, at least 0, in layout units; takes `px` | `dimension` |
 | `FontSize` | finite, above 0, in layout units; takes `px` | `dimension` |
-| `LineHeight` | finite, above 0, a multiple of the font size | `number` |
-| `Opacity` | 0 to 1 | `number` |
+| `LineHeight` | finite, above 0, a multiple of the font size; takes `%` | `number` |
+| `Opacity` | 0 to 1; takes `%` | `number` |
 | `FontWeight` | `int` from 1 to 1000; 400 is regular, 700 bold | `fontWeight` |
 | `FontFamily` | a family name, or `"sans-serif"`, `"serif"`, `"monospace"` | `fontFamily` |
 | `Duration` | finite, at least 0, in milliseconds; takes `ms` and `s` | `duration` |

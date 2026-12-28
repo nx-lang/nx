@@ -1,5 +1,5 @@
-module @nx/design/types.nx fingerprint 15072468639716072873
-links @nx/color/color.nx version "bc68e154ee3da773" fingerprint 8882983819328814831
+module @nx/design/types.nx fingerprint 2552987573760704871
+links @nx/color/color.nx version "9c3be6b2c92a01a7" fingerprint 2607636142431139795
 requires update-records-v1 property-unions-v1 constraints-v1
 entrypoints functions [] components []
 
@@ -13,13 +13,13 @@ alias BorderWidth @19:1-19:70
 
 alias FontSize @22:1-22:66
 
-alias LineHeight @25:1-25:55
+alias LineHeight @25:1-25:72
 
 alias FontWeight @28:1-28:47
 
 alias FontFamily @31:1-31:32
 
-alias Opacity @34:1-34:49
+alias Opacity @34:1-34:66
 
 alias Duration @37:1-37:75
 

@@ -18,7 +18,7 @@
 
 ## 4. Documentation
 
-- [ ] 4.1 Website: "Percentages" and "Units in expressions" in the types page, and the expressions, design, color, math and style guide pages; the changelogs, as a breaking change.
+- [ ] 4.1 Website: "Percentages" and "Units in expressions" in the types page, and the expressions, design, color, math and style guide pages. The changelog is written with each release.
 - [ ] 4.2 Put the design's "Next" under "Numbers With Units" in `specs/future.md`.
 
 ## 5. Review

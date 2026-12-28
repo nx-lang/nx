@@ -10,10 +10,12 @@ type Track =
 
 export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
 
+type Opacity = float32 where in 0.0..=1.0 units { %=0.01 }
+
 export type Box = {
   width: Length = 100%
   delay: Duration = 0.2s
-  opacity: float32 where in 0.0..=1.0 = 80%
+  opacity: Opacity = 80%
 }
 
 export type Grid = { columns: Track+ }
