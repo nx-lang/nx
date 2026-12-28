@@ -239,7 +239,16 @@ TypeDefinition (AST: TypeDefinitionSyntax is a sum type)
 
 RecordDefinition (AST: RecordDefinitionSyntax)
 - RecordDefinition → VisibilityModifier? ABSTRACT? TYPE IDENTIFIER RecordExtendsClauseOpt EQ LBRACE KeyClause? RecordPropertyDefinition* RBRACE
-  - fields: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, key?: KeyClauseSyntax, properties: RecordPropertyDefinitionSyntax[]
+- RecordDefinition → VisibilityModifier? ABSTRACT? TYPE IDENTIFIER RecordExtendsClauseOpt EQ PositionalFields
+  - fields: visibility?: "private"|"export", isAbstract: boolean, name: string, base?: QualifiedNameSyntax, key?: KeyClauseSyntax, isPositional: boolean, properties: RecordPropertyDefinitionSyntax[]
+
+PositionalFields
+- PositionalFields → LPAREN RecordPropertyDefinition (COMMA RecordPropertyDefinition)* RPAREN
+  - note: a COLON or QMARK COLON after the first name tells the list from a parenthesized type, so
+    `type A = (B)` is a TypeAliasDefinition.
+  - note: the parser also accepts an empty list, a KeyClause as an entry, ABSTRACT before the type,
+    one positional case without its PIPE, and the list on an action or an emitted action. Validation
+    reports each of them.
 
 KeyClause (AST: KeyClauseSyntax)
 - KeyClause → KEY MARKUP_IDENTIFIER
@@ -277,6 +286,7 @@ UnionCase (AST: UnionCaseSyntax)
 
 UnionCasePayloadOpt
 - UnionCasePayloadOpt → LBRACE PropertyDefinition* RBRACE
+- UnionCasePayloadOpt → PositionalFields
 - UnionCasePayloadOpt → ε
 
 RecordPropertyDefinition (AST: RecordPropertyDefinitionSyntax)
@@ -499,6 +509,7 @@ RhsExpression (AST: ExpressionSyntax; see mappings below)
 - RhsExpression → Literal
 - RhsExpression → SignedNumericLiteral
 - RhsExpression → ContextualName
+- RhsExpression → ContextualConstruction
 - RhsExpression → ValuesBracedExpression
   - Note: an unbraced value is always a literal, never an expression. Every form admitted here must
     preserve that, so it can be recognized without consulting lexical scope.
@@ -508,6 +519,16 @@ ContextualName (AST: ContextualNameSyntax)
   - fields: name: string
   - A single identifier only, never a QualifiedName: admitting `fit=Fit.cover` would also admit
     `fit=obj.field`, and the unbraced-is-a-literal invariant would be gone.
+
+ContextualConstruction (AST: ContextualConstructionSyntax)
+- ContextualConstruction → LPAREN RhsExpression (COMMA RhsExpression)+ RPAREN
+- ContextualConstruction → IDENTIFIER LPAREN (RhsExpression (COMMA RhsExpression)*)? RPAREN
+  - fields: name?: string, values: ExpressionSyntax[]
+  - The LPAREN after a name follows it with no whitespace.
+  - Without a name it is the positional record that the binding site expects. A name is a case of the
+    union that the site expects, never a function in scope, so the unbraced-is-a-literal invariant
+    holds, for each value too.
+  - The parser also accepts one value without a name, `width=(5)`, which validation reports.
 
 SignedNumericLiteral (AST: LiteralExpressionSyntax)
 - SignedNumericLiteral → MINUS ( INT_LITERAL | REAL_LITERAL | HEX_LITERAL | SUFFIXED_LITERAL )
@@ -544,6 +565,7 @@ ValueListItemExpression (AST: ExpressionSyntax)
 - ValueListItemExpression → IDENTIFIER
 - ValueListItemExpression → Unit
 - ValueListItemExpression → ParenthesizedExpression
+- ValueListItemExpression → PositionalValues
 - ValueListItemExpression → LBRACE RBRACE   (* the empty value; a ValuesBracedExpressionSyntax with no items *)
 
 ValueExpression (AST: ExpressionSyntax; Pratt-parsed for operators)
@@ -552,7 +574,7 @@ ValueExpression (AST: ExpressionSyntax; Pratt-parsed for operators)
 - ValueExpression → BinaryExpression
 
 ValueExpr (parsed by Pratt; not a standalone AST node)
-- Primaries (nud): Literal | IDENTIFIER | Unit | ParenthesizedExpression
+- Primaries (nud): Literal | IDENTIFIER | Unit | ParenthesizedExpression | PositionalValues
 - Postfix/infix handled via the operator table (member access, `?.` and postfix `?` at 140, `??` at 125)
 
 ValueOrValuesBracedExpression
@@ -576,6 +598,10 @@ one-item brace is a scalar that the parameter's list type coerces. This does not
 non-empty `ValuesBracedExpression` a `ValueListItemExpression`: `f({{a} b})` is still a parse error,
 because a list is not an item of a list. Only the empty brace `{}` is an item.
 
+Semantic note: a call whose callee names a record or union case declared with PositionalFields constructs it,
+`Point(10, 20)` and `Transform.rotate(45)`. A case's bare name does so where its union is expected and no
+visible function has the name.
+
 Unit (AST: UnitLiteralSyntax)
 - Unit → LPAREN RPAREN
   - fields: (none)
@@ -583,6 +609,11 @@ Unit (AST: UnitLiteralSyntax)
 ParenthesizedExpression (AST: ParenthesizedExpressionSyntax)
 - ParenthesizedExpression → LPAREN ValueExpression RPAREN
   - fields: expr: ExpressionSyntax
+
+PositionalValues (AST: PositionalValuesSyntax)
+- PositionalValues → LPAREN ValueOrValuesBracedExpression (COMMA ValueOrValuesBracedExpression)+ RPAREN
+  - fields: values: ExpressionSyntax[]
+  - Constructs the positional record that the place expects; an error where nothing says which.
 
 OptionalMemberAccess (AST: OptionalMemberAccessExpressionSyntax)
 - OptionalMemberAccess → ValueExpression QMARK_DOT IDENTIFIER  (parsed via Pratt entry at precedence 140; left-associative)

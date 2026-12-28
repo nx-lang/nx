@@ -26,6 +26,8 @@ mod ir_session_tests;
 mod ir_session_update_tests;
 #[path = "codegen/math_tests.rs"]
 mod math_tests;
+#[path = "codegen/positional_tests.rs"]
+mod positional_tests;
 #[path = "codegen/same_program.rs"]
 mod same_program;
 #[path = "codegen/spread_tests.rs"]

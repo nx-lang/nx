@@ -275,6 +275,21 @@ pub enum Expr {
         span: TextSpan,
     },
 
+    /// Values in parentheses that construct what their binding site expects: `(10, 20)` the record,
+    /// and without braces `rotate(45)` a case of the union.
+    ///
+    /// <para>In braces a name with parentheses is an [`Expr::Call`], because a visible function of
+    /// that name wins. Type analysis rewrites both, to an [`Expr::RecordLiteral`] or an
+    /// [`Expr::ResolvedUnionCase`] with the values under the names of their fields.</para>
+    ///
+    /// Example: `(10, 20)` in `<Dot at=(10, 20) />`
+    Construct {
+        /// The case's name, or `None` for values alone.
+        name: Option<Name>,
+        args: Vec<ExprId>,
+        span: TextSpan,
+    },
+
     /// A number with a unit, whose meaning the type of its binding site gives.
     ///
     /// <para>Type analysis rewrites every one: to a plain [`Expr::Literal`] at a numeric site, and
@@ -293,8 +308,8 @@ pub enum Expr {
     /// A union case reached by the declaring origin of its union rather than by a visible name.
     ///
     /// Produced by the rewrites that replace a resolved [`Expr::ContextualName`], an [`Expr::Ident`]
-    /// that no visible value has where a union is expected, and an [`Expr::SuffixedLiteral`] at a
-    /// union site, whose number is its one property. The origin is the `(module identity,
+    /// that no visible value has where a union is expected, an [`Expr::SuffixedLiteral`] at a union
+    /// site, whose number is its one property, and a case constructed by position. The origin is the `(module identity,
     /// definition id)` pair a resolved program already addresses items by, so code generation and
     /// evaluation reach the declaration without the union being nameable at the use site. `union`
     /// is display information: the name the declaring module gave the type.
@@ -656,6 +671,7 @@ impl Expr {
             } // Literals don't track spans yet
             Expr::Ident(_) => TextSpan::new(TextSize::from(0), TextSize::from(0)),
             Expr::ContextualName { span, .. } => *span,
+            Expr::Construct { span, .. } => *span,
             Expr::SuffixedLiteral { span, .. } => *span,
             Expr::ResolvedUnionCase { span, .. } => *span,
             Expr::EnvRead { span, .. } => *span,

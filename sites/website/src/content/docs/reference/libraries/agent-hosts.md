@@ -44,7 +44,7 @@ let findPlans(
 
 /// Looks an order up by its identifier.
 let lookupOrder(orderId: string): HttpArguments = {
-  <HttpArguments pathParams=<HttpParam name="orderId" value={orderId} /> />
+  <HttpArguments pathParams=("orderId", {orderId}) />
 }
 
 let shop = <HttpConnection name="shop" baseUrl="https://api.example.com/v1" />

@@ -16,7 +16,8 @@ Every construct in NX yields a value: literals, conditionals, loops, object crea
   `{ "a" {} }`, `x == {}`, `if c { {} } else { 1 }`.
 - A name is the visible value of that name. Where none is visible and a union is expected, it is the
   union's [case](/reference/syntax/types#short-case-names).
-- Object creation reuses element syntax.
+- Object creation reuses element syntax. A type declared with parentheses can also be written
+  [by position](/reference/syntax/types#records-by-position), `Point(10, 20)`, or `(10, 20)` where a `Point` is expected.
 
 ```nx
 type User = { id:string name:string }
@@ -342,6 +343,19 @@ type User = { id:string name:string email:string }
 let payload = <User id="456" name="Grace" email="grace@example.com"/>
 
 <UserCard user={payload}/>
+```
+
+`(a, b)` is a record [by position](/reference/syntax/types#records-by-position) and takes its type from
+where it stands, as `50%` does: from a property, a parameter, a result, a list's item type or the other side of `==`.
+
+```nx
+type Point = (x: float64, y: float64)
+
+let shift(p: Point, by: Point = (0, 0)): Point = {(p.x + by.x, p.y + by.y)}
+let line(values: float64+): Point+ = {for v, i in values { (i * 25, v) }}
+let isOrigin(p: Point) = {p == (0, 0)}
+
+let root() = {shift((1, 2), (3, 4))}
 ```
 
 ## Patching a value: `with`

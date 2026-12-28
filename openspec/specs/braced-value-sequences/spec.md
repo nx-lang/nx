@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change support-multi-value-braced-expressions. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: Values braced expressions support singleton and space-delimited list forms
 The parser SHALL recognize `ValuesBracedExpression` as `{ ... }` containing either nothing at all, a
 single `ValueExpression`, or a space-delimited sequence of two or more `ValueListItemExpression`
@@ -113,7 +111,8 @@ admitting it inside another brace, so `f({{a} b})` SHALL be a syntax error as we
 ### Requirement: Non-list-safe expressions must be parenthesized inside braced lists
 A braced value sequence SHALL accept bare list items only from the `ValueListItemExpression`
 subset. Expressions outside that subset, including binary and prefix-unary expressions, MUST be
-parenthesized before they can appear as list items.
+parenthesized before they can appear as list items. Two or more values in parentheses, `(1, 2)`, SHALL be one
+list item, and each of them MAY be any `ValueExpression` or a braced value, as a call's arguments may.
 
 #### Scenario: Parenthesized binary expression is accepted as a list item
 - **WHEN** a file contains `let value = {(a + b) c}`
@@ -126,6 +125,10 @@ parenthesized before they can appear as list items.
 #### Scenario: Singleton binary expression remains legal
 - **WHEN** a file contains `let value = {a - b}`
 - **THEN** the parser SHALL accept the braced expression as a single `ValueExpression`
+
+#### Scenario: Values in parentheses are one item
+- **WHEN** a file contains `points={(0, a + b) origin (1, 2) f(3)}`
+- **THEN** the parser SHALL read four items: two pairs of values, the name `origin` and a call of `f`
 
 ### Requirement: Values braced expressions infer scalar or flat list types from source arity
 A `ValuesBracedExpression` with one source item SHALL infer to that item's type. A
@@ -302,3 +305,4 @@ in addition to the existing record inheritance rules used for record-named types
 - **WHEN** a file contains `abstract external component <Question label:string /> external component <ShortTextQuestion extends Question /> external component <LongTextQuestion extends Question /> let questions: Question+ = { <ShortTextQuestion label={"Name"} /> <LongTextQuestion label={"Details"} /> }`
 - **THEN** type checking SHALL report no errors for `questions`
 - **AND** analysis SHALL treat the braced list elements as compatible with `Question`
+

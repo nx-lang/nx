@@ -686,7 +686,7 @@ let root() = { Notice("tight") }`;
 
       const { prepareNxIrModule } = await import("@nx-lang/ir-runtime");
       // Pinned to the value the native build computes (`the_shipped_agent_library_version_is_pinned`).
-      expect(prepareNxIrModule(library.bytes).version).toBe("0aeeab5b50b2f1fd");
+      expect(prepareNxIrModule(library.bytes).version).toBe("0acf86964629f76a");
     } finally {
       artifact.dispose();
       workspace.dispose();

@@ -54,14 +54,15 @@ pub use prepared::{
 };
 
 pub use components::{
-    apply_constant_folds, apply_constraint_checks, apply_contextual_name_resolutions,
-    apply_environment_bindings, apply_implicit_cases, apply_join_lifts, apply_join_widenings,
-    apply_literal_conversions, apply_range_constructions, apply_string_conversions,
-    apply_unit_literals, component_declaration_origin, effective_component_contract,
-    effective_component_contract_at, effective_component_contract_for_name, erase_type_parameters,
-    is_component_subtype, promote_component_handler_bindings, remove_property_entries,
-    resolve_component_definition, validate_component_definitions, ComponentAncestor,
-    ComponentResolutionError, ConstraintCheckRewrite, ContextualRewrite, CreatedImplicitCase,
+    apply_constant_folds, apply_constraint_checks, apply_constructions,
+    apply_contextual_name_resolutions, apply_environment_bindings, apply_implicit_cases,
+    apply_join_lifts, apply_join_widenings, apply_literal_conversions, apply_range_constructions,
+    apply_string_conversions, apply_unit_literals, component_declaration_origin,
+    effective_component_contract, effective_component_contract_at,
+    effective_component_contract_for_name, erase_type_parameters, is_component_subtype,
+    promote_component_handler_bindings, remove_property_entries, resolve_component_definition,
+    validate_component_definitions, ComponentAncestor, ComponentResolutionError,
+    ConstraintCheckRewrite, ConstructionRewrite, ContextualRewrite, CreatedImplicitCase,
     CreatedImplicitLoop, EffectiveComponentContract, ImplicitCaseRewrite,
     InvalidComponentBaseReason, StringConversions, UnitRewrite,
 };
@@ -471,6 +472,8 @@ pub struct UnionCaseDef {
     pub implicit: Option<TextSpan>,
     /// Case-specific payload fields.
     pub fields: Vec<UnionCaseField>,
+    /// Whether the fields are declared in parentheses, so that `rotate(45)` constructs the case.
+    pub positional: bool,
     /// The suffixes that write this case as a number. `None` without a `units` clause.
     pub units: Option<UnitsClause>,
     /// Documentation from `///` doc comments, if any.
@@ -973,6 +976,9 @@ pub struct RecordDef {
     pub type_params: Vec<TypeParameter>,
     /// Property definitions
     pub properties: Vec<RecordField>,
+    /// Whether the fields are declared in parentheses, so that `Point(10, 20)` constructs the
+    /// record. No derived companion is.
+    pub positional: bool,
     /// The key clause the record declares, if any: `key email` or `key { workspace email }`.
     ///
     /// <para>The clause names the fields that form the type's default key, which a `for` over

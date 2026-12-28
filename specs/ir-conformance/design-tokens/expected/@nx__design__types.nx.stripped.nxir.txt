@@ -1,4 +1,4 @@
-module @nx/design/types.nx fingerprint 15072468639716072873
+module @nx/design/types.nx fingerprint 11974781105749900962
 links @nx/color/color.nx version "bc68e154ee3da773" fingerprint 8882983819328814831
 requires update-records-v1 property-unions-v1 constraints-v1
 entrypoints functions [] components []

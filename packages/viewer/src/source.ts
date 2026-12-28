@@ -13,7 +13,7 @@ import { isElementFunction, VALUE_ROLES } from "./card.js";
 import { readsOnItsLine, type FoldPlan } from "./folds.js";
 import { caseDescription, isBooleanType, kindLabel, presentationOf, type Presentation } from "./labels.js";
 import { unsetCount } from "./edit.js";
-import { attributeElement, elementProperties, isWholeValue, type TreeIndex } from "./tree.js";
+import { attributeElement, elementName, elementProperties, isPositional, isWholeValue, type TreeIndex } from "./tree.js";
 import { enclosingDeclaration, nameAt, suggestionNamed } from "./named.js";
 
 /** One colored range of the text, in UTF-16 offsets. Ranges are in text order and do not overlap. */
@@ -522,7 +522,7 @@ export function renderSource(
       // A value shows its card: a case, a reference, a member or a call. A qualified case's union is
       // the case's.
       const parentRole = node.parent === undefined ? undefined : tree.nodes[node.parent]!.role;
-      if (VALUE_ROLES.has(node.role) && parentRole !== "case") {
+      if ((VALUE_ROLES.has(node.role) && parentRole !== "case") || isPositional(node)) {
         hoverable(element, child);
       }
       // A declaration over several lines folds to its first line.
@@ -542,7 +542,7 @@ export function renderSource(
       }
       // An element written as it is, tag and all, starting a line of its own, starts with its icon
       // like a sheet or a one-line element does.
-      const marker = node.role === "element" && startsItsLine(start) ? elementIcon(child) : undefined;
+      const marker = node.role === "element" && !isPositional(node) && startsItsLine(start) ? elementIcon(child) : undefined;
       if (marker !== undefined) {
         // It is a unit of the reading too, selected and hovered as a whole like a one-line element.
         element.classList.add("tag-line");
@@ -577,7 +577,8 @@ export function renderSource(
           at = end;
           continue;
         }
-        writeNodes(element, index.children[child] ?? [], start, end, idPlans.get(child));
+        // By position, an id keeps its place among the values.
+        writeNodes(element, index.children[child] ?? [], start, end, isPositional(node) ? undefined : idPlans.get(child));
       }
       parent.append(element);
       at = end;
@@ -697,8 +698,16 @@ export function renderSource(
   };
 
   const shapes = new Map<number, "group" | "line" | "written">();
+  /**
+   * The constructions by position that have a line of their own in a list, where each names its fields
+   * as any element does. Elsewhere, one that is no row reads as written, in its parentheses.
+   */
+  const listed = new Set<number>();
   /** How an element reads: as a line, as a group, or as written. */
   const shapeOf = (at: number): "group" | "line" | "written" => {
+    if (isPositional(tree.nodes[at]!) && !rowAt(at) && !listed.has(at)) {
+      return "written";
+    }
     let shape = shapes.get(at);
     if (shape === undefined) {
       shape = rowAt(at) ? "group" : lineable(at) ? "line" : sheetable(at) ? "group" : "written";
@@ -718,7 +727,7 @@ export function renderSource(
     }
     const value = tree.nodes[values[0]!]!;
     if (value.role === "element") {
-      return shapeOf(values[0]!) === "line";
+      return shapeOf(values[0]!) === "line" || (isPositional(value) && onOneLine(startOf(value), endOf(value)));
     }
     return onOneLine(startOf(value), endOf(value));
   };
@@ -1198,6 +1207,30 @@ export function renderSource(
     return unmarked(value);
   };
 
+  /** Where the name of the element `node`, which starts at `start`, is written. */
+  const nameRange = (node: SourceNode, start: number): [number, number] =>
+    isPositional(node) ? [start, start + (node.name ?? "").length] : [start + 1, nameEnd(text, node, start)];
+
+  /** An element's name as written, or its record's for a construction by position without one. */
+  const writeKind = (kind: HTMLElement, at: number): void => {
+    const node = tree.nodes[at]!;
+    if (node.name === undefined) {
+      kind.append(elementName(tree, node) ?? "");
+    } else {
+      writeText(kind, ...nameRange(node, startOf(node)));
+    }
+  };
+
+  /** An attribute's name as written, or its field's for a value written by position. */
+  const writeName = (parent: HTMLElement, attribute: number): void => {
+    const node = tree.nodes[attribute]!;
+    if (isPositional(node)) {
+      parent.append(node.name ?? "");
+    } else {
+      writeText(parent, startOf(node), startOf(node) + (node.name ?? "").length);
+    }
+  };
+
   /** A field of an inspector for an attribute the element writes, its value editable in place. */
   const writtenField = (attribute: number, presentation: Presentation): HTMLElement => {
     const field = marked(attribute, "span", "sheet-row prop-field");
@@ -1251,9 +1284,11 @@ export function renderSource(
 
   /**
    * Whether an element value reads as a nested group of fields: its tag holds properties alone, with
-   * no comment a field would lose and nothing it holds.
+   * no comment a field would lose and nothing it holds. Values in parentheses whose record isn't
+   * known have no fields to name.
    */
   const nestable = (at: number): boolean =>
+    !(isPositional(tree.nodes[at]!) && tree.nodes[at]!.declaration === undefined) &&
     childrenOf(at).every((child) => {
       return isEntry(child) && !isContent(child) && !childrenOf(child).some(isNote);
     });
@@ -1284,7 +1319,7 @@ export function renderSource(
       toggle.classList.add(layout.turning.wasFolded ? "was-folded" : "was-open");
     }
     toggle.setAttribute("aria-expanded", String(open));
-    toggle.setAttribute("aria-label", `${open ? "Collapse" : "Expand"} ${node.name ?? "value"}`);
+    toggle.setAttribute("aria-label", `${open ? "Collapse" : "Expand"} ${elementName(tree, node) ?? "value"}`);
     // The fold hangs left of the property's label, as a group's does left of its name.
     field.querySelector<HTMLElement>(":scope > .field-lead")?.prepend(toggle);
     const inline = !open && readsOnItsLine(index, at);
@@ -1303,8 +1338,8 @@ export function renderSource(
       const declaration = node.declaration === undefined ? undefined : tree.declarations[node.declaration];
       if (implied === "case" || declaration?.kind === "union") {
         // A union's case reads as written: alone where the type names its union, else with it.
-        const end = nameEnd(text, node, start);
-        writeText(kind, implied === "case" ? Math.max(text.lastIndexOf(".", end - 1) + 1, start + 1) : start + 1, end);
+        const [from, to] = nameRange(node, start);
+        writeText(kind, implied === "case" ? Math.max(text.lastIndexOf(".", to - 1) + 1, from) : from, to);
       } else {
         const name = declaration?.name ?? node.name ?? "";
         kind.classList.add("kind-chip");
@@ -1369,7 +1404,8 @@ export function renderSource(
     }
     if (declaration?.kind === "union") {
       const union = name.slice(0, name.lastIndexOf("."));
-      return union !== "" && (type === union || last(type) === last(union) || last(type) === declaration.name) ? "case" : "none";
+      const known = last(type) === declaration.name || (union !== "" && (type === union || last(type) === last(union)));
+      return known && (union !== "" || isPositional(node)) ? "case" : "none";
     }
     return type === name || last(type) === last(name) || last(type) === declaration?.name ? "all" : "none";
   };
@@ -1485,7 +1521,7 @@ export function renderSource(
     row.style.setProperty("--indent", String(start - (text.lastIndexOf("\n", start - 1) + 1) + (after ? 2 : 0)));
     row.setAttribute("role", "treeitem");
     row.setAttribute("aria-selected", "false");
-    row.setAttribute("aria-label", node.name ?? "element");
+    row.setAttribute("aria-label", elementName(tree, node) ?? "element");
     if (folds) {
       row.setAttribute("aria-expanded", String(!folded));
     }
@@ -1497,7 +1533,7 @@ export function renderSource(
     head.className = "sheet-head row-head";
     if (folds) {
       const toggle = foldToggle(node.key, folded, true);
-      toggle.setAttribute("aria-label", `${folded ? "Expand" : "Collapse"} ${opens ? "" : "children of "}${node.name}`);
+      toggle.setAttribute("aria-label", `${folded ? "Expand" : "Collapse"} ${opens ? "" : "children of "}${elementName(tree, node)}`);
       head.append(toggle);
     }
     const marker = elementIcon(at);
@@ -1510,7 +1546,7 @@ export function renderSource(
     if (marker === undefined) {
       hoverable(kind, at);
     }
-    writeText(kind, start + 1, nameEnd(text, node, start));
+    writeKind(kind, at);
     head.append(kind);
     if (opens && folded && readsOnItsLine(index, at)) {
       head.append(writeInlineProperties(at));
@@ -1527,7 +1563,7 @@ export function renderSource(
     pin.dataset["detailsKey"] = node.key;
     pin.dataset["detailsAction"] = "pin";
     pin.title = pinned ? "Unpin" : "Pin open";
-    pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${node.name ?? "element"}`);
+    pin.setAttribute("aria-label", `${pinned ? "Unpin" : "Pin"} ${elementName(tree, node) ?? "element"}`);
     pin.setAttribute("aria-pressed", String(pinned));
     pin.innerHTML = PIN_ICON;
     const more = unsetMark(at);
@@ -1612,7 +1648,7 @@ export function renderSource(
     mark.tabIndex = -1;
     mark.className = "unset-mark";
     mark.dataset["unsetKey"] = tree.nodes[at]!.key;
-    mark.setAttribute("aria-label", `${count} more ${count === 1 ? "property" : "properties"} of ${tree.nodes[at]!.name ?? "the element"}`);
+    mark.setAttribute("aria-label", `${count} more ${count === 1 ? "property" : "properties"} of ${elementName(tree, tree.nodes[at]!) ?? "the element"}`);
     mark.setAttribute("aria-haspopup", "listbox");
     mark.setAttribute("aria-expanded", "false");
     // The button is as tall as the line, so its count centers on it whatever the count's own size.
@@ -1635,8 +1671,10 @@ export function renderSource(
     title: string | undefined
   ): HTMLElement => {
     const node = tree.nodes[at]!;
-    const kindName = node.name ?? "";
-    const declared = (elementProperties(tree, node) ?? []).filter((property) => property.flags?.includes("content") !== true);
+    const kindName = elementName(tree, node) ?? "";
+    const declared = (elementProperties(tree, node) ?? []).filter(
+      (property) => isPositional(node) || property.flags?.includes("content") !== true
+    );
     // A property written twice, as an error leaves it, reads its first in its place, and the rest
     // after the element's properties.
     const written = new Map<string, number>();
@@ -1726,7 +1764,7 @@ export function renderSource(
     const kind = document.createElement("span");
     kind.className = "sheet-kind";
     hoverable(kind, at);
-    writeText(kind, start + 1, nameEnd(text, node, start));
+    writeKind(kind, at);
     head.append(kind);
     if (plan !== undefined && !plan.atEnd) {
       head.append(" ", idChip(plan));
@@ -1781,8 +1819,7 @@ export function renderSource(
         const name = document.createElement("span");
         name.className = "sheet-name";
         hoverable(name, child);
-        const nameAt = startOf(childNode);
-        writeText(name, nameAt, nameAt + (childNode.name ?? "").length);
+        writeName(name, child);
         const cell = document.createElement("span");
         cell.className = "sheet-value";
         row.append(name, cell);
@@ -1853,10 +1890,10 @@ export function renderSource(
       parent.append(writeLine(at, startOf(value), endOf(value)));
       return;
     }
-    // Anything else, braces and all, as it is written after the `=`.
+    // Anything else, braces and all, as it is written after the `=`, or by position.
     const attributeNode = tree.nodes[attribute]!;
-    const afterEquals = text.indexOf("=", startOf(attributeNode)) + 1;
-    writeNodes(parent, [at], afterEquals, endOf(attributeNode));
+    const from = startOf(attributeNode);
+    writeNodes(parent, [at], isPositional(attributeNode) ? from : text.indexOf("=", from) + 1, endOf(attributeNode));
   };
 
   /** One piece of an element's line: what column it belongs to when lines are aligned, and its DOM. */
@@ -1924,8 +1961,7 @@ export function renderSource(
     const name = document.createElement("span");
     name.className = "line-name";
     hoverable(name, attribute);
-    const nameAt = startOf(tree.nodes[attribute]!);
-    writeText(name, nameAt, nameAt + (tree.nodes[attribute]!.name ?? "").length);
+    writeName(name, attribute);
     const equals = document.createElement("span");
     equals.className = "line-equals";
     hoverable(equals, attribute);
@@ -1944,7 +1980,7 @@ export function renderSource(
       const kind = document.createElement("span");
       kind.className = "line-kind";
       hoverable(kind, at);
-      writeText(kind, start + 1, nameEnd(text, node, start));
+      writeKind(kind, at);
       parts.push({ key: "kind", element: kind });
     }
     if (plan !== undefined && !plan.atEnd) {
@@ -2045,7 +2081,9 @@ export function renderSource(
       line.classList.add("alone");
       line.style.setProperty("--line-column", String(start - (text.lastIndexOf("\n", start - 1) + 1)));
     }
-    if (!alone) {
+    // One written by position has its line in a list to itself, wherever source writes it.
+    const tagged = !alone && !isPositional(tree.nodes[at]);
+    if (tagged) {
       const open = document.createElement("span");
       open.className = "line-open";
       open.textContent = "<";
@@ -2053,9 +2091,9 @@ export function renderSource(
     }
     // An element of just the type its place declares needs no name: its icon stands for it, and
     // names it to the pointer and to a reader.
-    const named = marker === undefined || slotType(at) !== tree.nodes[at]!.name;
+    const named = marker === undefined || slotType(at) !== elementName(tree, tree.nodes[at]!);
     flow(line, lineParts(at, start, named));
-    if (!alone) {
+    if (tagged) {
       const close = document.createElement("span");
       close.className = "line-close";
       // The `/` stands in its own span so the `>` can be drawn in close to it, as one mark.
@@ -2076,6 +2114,9 @@ export function renderSource(
     let previous: number | undefined;
     for (const item of items) {
       const node = tree.nodes[item]!;
+      if (isPositional(node) && node.declaration !== undefined) {
+        listed.add(item);
+      }
       const start = startOf(node);
       const end = endOf(node);
       const line = document.createElement("span");

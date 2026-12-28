@@ -5,6 +5,7 @@
 
 mod ast;
 mod doc_comments;
+mod positional;
 mod spread;
 mod syntax_kind;
 mod syntax_node;

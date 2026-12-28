@@ -321,18 +321,6 @@ let <CoordinateDisplay point:(int, int)/> = {
 }
 ```
 
-#### Named Tuples
-```nx
-// Named tuple fields (future consideration)
-type Point = (x: int, y: int)
-type Color = (red: int, green: int, blue: int)
-
-// Access by name or position
-let point = (x: 10, y: 20)
-let x = point.x        // Named access
-let y = point.Item2    // Positional access
-```
-
 ## Version 2.0: Advanced Language Features
 
 ### Macro System

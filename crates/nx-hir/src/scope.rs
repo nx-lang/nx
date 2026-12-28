@@ -856,6 +856,12 @@ impl<'a> NameChecker<'a> {
                     self.check_expr(*arg, scope);
                 }
             }
+            // Nor does the name of a construction without braces, which is a case's.
+            ast::Expr::Construct { args, .. } => {
+                for arg in args {
+                    self.check_expr(*arg, scope);
+                }
+            }
             ast::Expr::Literal(_)
             | ast::Expr::SuffixedLiteral { .. }
             | ast::Expr::ContextualName { .. }

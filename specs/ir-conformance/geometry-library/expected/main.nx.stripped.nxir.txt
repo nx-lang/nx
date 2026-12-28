@@ -1,5 +1,5 @@
 module main.nx fingerprint 12044874002705959510
-links @nx/geometry/geometry.nx version "6861d078a7f43562" fingerprint 11037416674523264236
+links @nx/geometry/geometry.nx version "491ccb39a5f4c86d" fingerprint 9667090940531192565
 requires constraints-v1
 entrypoints functions [identity root isUnbounded unbounded point rect size nan overflow] components []
 

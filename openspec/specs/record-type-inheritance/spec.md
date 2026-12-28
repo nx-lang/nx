@@ -2,9 +2,7 @@
 
 ## Purpose
 TBD - created by archiving change add-abstract-record-inheritance. Update Purpose after archive.
-
 ## Requirements
-
 ### Requirement: Record inheritance declaration syntax
 The parser SHALL support abstract record declarations and single-base inheritance on record-like
 declarations using the `abstract` and `extends` keywords. Top-level `type` record declarations,
@@ -314,3 +312,13 @@ abstract declaration of the same family in its base chain.
 - **WHEN** a file contains `abstract action InputAction = { source:string } abstract action SearchAction extends InputAction = { query:string } action SearchSubmitted extends SearchAction = { submittedAt:string } let readSource(action:InputAction) = action.source let value = readSource(<SearchSubmitted source={"toolbar"} query={"docs"} submittedAt={"now"} />)`
 - **THEN** type checking SHALL accept the call because `SearchSubmitted` is compatible with the
   abstract ancestor action type `InputAction`
+
+### Requirement: A positional declaration restricts its base
+A record declared with parentheses SHALL NOT be abstract. Its base, and the base of a union with a positional
+case, SHALL have no required field, as `positional-records` defines.
+
+#### Scenario: A base with a required field
+- **WHEN** a file contains `abstract type Entity = { id: int }` and `type Tag extends Entity = (label: string)`
+- **THEN** analysis SHALL reject `Tag`, naming `id`
+- **AND** `abstract type Named = (name: string)` SHALL be rejected with a message that says to use `{ }`
+

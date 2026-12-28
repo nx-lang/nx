@@ -37,12 +37,12 @@ export type Opacity = float64 where in 0.0..=1.0
 export type Duration = float64 where finite && >= 0.0 units { ms  s=1000 }
 
 /// A cubic Bézier timing curve from (0, 0) to (1, 1), as in CSS `cubic-bezier()`.
-export type Easing = {
-  x1: float64 where in 0.0..=1.0  /// The first control point's x.
-  y1: float64 where finite        /// The first control point's y.
-  x2: float64 where in 0.0..=1.0  /// The second control point's x.
-  y2: float64 where finite        /// The second control point's y.
-}
+export type Easing = (
+  x1: float64 where in 0.0..=1.0,  /// The first control point's x.
+  y1: float64 where finite,        /// The first control point's y.
+  x2: float64 where in 0.0..=1.0,  /// The second control point's x.
+  y2: float64 where finite         /// The second control point's y.
+)
 
 /// One drop shadow, as in CSS `box-shadow` without `inset`.
 export type Shadow = {

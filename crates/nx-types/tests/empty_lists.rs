@@ -252,7 +252,7 @@ fn record_constructor_arguments_require_element_syntax_including_the_empty_value
         let messages = errors(source);
         assert_eq!(messages.len(), 1, "{messages:?}");
         assert!(
-            messages[0].contains("Records require element syntax"),
+            messages[0].contains("require element syntax"),
             "{messages:?}"
         );
     }

@@ -4,7 +4,8 @@ description: 'Shared positions, sizes, and rectangle values independent of graph
 ---
 
 `@nx/geometry` is an unstable, compiler-owned standard library. It exports three ordinary records:
-`Point`, `Size`, and `Rect`. Every field is required and uses `float64`.
+`Point`, `Size`, and `Rect`. Every field is required and uses `float64`. Each can be written
+[by position](/reference/syntax/types#records-by-position), or with names, as `<Point x=12.5 y=-4 />`.
 
 ```nx
 import "@nx/geometry"
@@ -17,9 +18,9 @@ type Selection = {
 
 let root(): Selection =
   <Selection
-    anchor=<Point x=12.5 y=-4 />
-    available=<Size width=800 height=600 />
-    region=<Rect x=0 y=0 width=120 height=80 />
+    anchor=(12.5, -4)
+    available=(800, 600)
+    region=(0, 0, 120, 80)
   />
 ```
 
@@ -27,7 +28,7 @@ These values work for layout, pointer positions, document regions, and applicati
 They require no graphics library, renderer, or host callback. The consumer determines the units,
 origin, and axis directions; coordinates need not be pixels or increase downward.
 
-| Record | Fields | Constraints |
+| Record | Fields, in order | Constraints |
 | --- | --- | --- |
 | `Point` | `x`, `y` | Finite coordinates |
 | `Size` | `width`, `height` | Nonnegative; positive infinity is allowed for unbounded available space |

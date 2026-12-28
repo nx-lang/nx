@@ -1,6 +1,6 @@
 module main.nx fingerprint 2760252283875616553
 links context.nx version "" fingerprint 15703603823325835117
-links @nx/agent/agent.nx version "0aeeab5b50b2f1fd" fingerprint 15097637627327149526
+links @nx/agent/agent.nx version "0acf86964629f76a" fingerprint 9940606893757828167
 requires function-values-v1
 entrypoints functions [whoAmI callIdOf seatCount root] components []
 

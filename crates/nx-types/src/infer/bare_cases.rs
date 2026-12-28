@@ -51,6 +51,12 @@ impl InferenceContext<'_> {
             return Type::Error;
         };
         let name = bare.name.name.clone();
+        if let Some(message) = self.type_is_no_function(&name, site) {
+            if let Some(bare) = self.bare_names.get_mut(&expr) {
+                bare.read = Some(Err(message));
+            }
+            return Type::Error;
+        }
         let entry = match site {
             UnitSite::Type(Type::Union(union)) => self.union_entry_for(&union.name, union.origin()),
             UnitSite::Type(Type::UnionCase(case)) => {
@@ -89,9 +95,10 @@ impl InferenceContext<'_> {
         let union = self.display_union_name(&shape);
         match entry.def.cases.iter().find(|case| case.name == *name) {
             Some(case) if case.fields.is_empty() => Ok(entry.case_type(name.clone())),
-            Some(_) => Err(format!(
+            Some(case) => Err(format!(
                 "Undefined identifier '{name}'; the case '{union}.{name}' has fields, so write \
-                 `<{union}.{name} ... />`"
+                 `{}`",
+                self.case_constructor(entry, case)
             )),
             None => {
                 let suggestion = Self::closest_candidate(name, &shape.cases)
@@ -106,13 +113,46 @@ impl InferenceContext<'_> {
         }
     }
 
+    /// Notes that the name `func`, which is called where the union `entry` is expected, is neither a
+    /// function nor a case, for the report once checking is done. `message` is what to say, where it
+    /// is known.
+    pub(super) fn report_called_name_is_no_case(
+        &mut self,
+        func: ExprId,
+        entry: &UnionEntry,
+        name: &Name,
+        message: Option<String>,
+    ) {
+        let shape = entry.shape();
+        let message = match message {
+            Some(message) => message,
+            None => match self.case_named(entry, name) {
+                Err(message) => message,
+                Ok(_) => return,
+            },
+        };
+        self.names_that_are_no_case.insert(func, shape);
+        if let Some(bare) = self.bare_names.get_mut(&func) {
+            bare.read = Some(Err(message));
+        }
+    }
+
     /// Reports each name that is neither a value nor a case.
     pub(super) fn report_bare_names(&mut self) {
-        for bare in std::mem::take(&mut self.bare_names).into_values() {
+        for (expr, bare) in std::mem::take(&mut self.bare_names) {
             let ValuelessName { name, span, kind } = bare.name;
             let message = match (bare.read, kind) {
                 (Some(Ok(_)), _) => continue,
                 (Some(Err(message)), _) => message,
+                (None, ValuelessNameKind::NotAValue)
+                    if self.names_positional_record(&name)
+                        && !self.consumed_type_arguments.contains(&expr) =>
+                {
+                    format!(
+                        "'{name}' is a type, not a value; write its values after it, as in \
+                         `{name}(...)`"
+                    )
+                }
                 // Reported when the IR is built, by what it does name.
                 (None, ValuelessNameKind::NotAValue) => continue,
                 (None, _) => format!("Undefined identifier '{name}'"),
@@ -136,12 +176,19 @@ impl InferenceContext<'_> {
         let Some(entry) = self.union_entry_for(&union.name, union.origin()) else {
             return String::new();
         };
-        let Some((at, name)) = self.hidden_case(expr, expected, entry) else {
+        let Some(at) = self.hidden_case(expr, expected, entry) else {
+            return String::new();
+        };
+        let property = property.filter(|_| at == expr);
+        if let Some(hint) = self.hidden_positional_case(at, entry, property) {
+            return hint;
+        }
+        let ast::Expr::Ident(name) = self.expr(at) else {
             return String::new();
         };
         let found = self.recorded_type(at);
         let shown = self.display_union_name(union);
-        let fix = match property.filter(|_| at == expr) {
+        let fix = match property {
             Some(property) => format!("for the case, write `{property}={name}`"),
             None => match self.visible_union_name(union) {
                 Some(visible) => format!("for the case, write `{visible}.{name}`"),
@@ -154,28 +201,26 @@ impl InferenceContext<'_> {
         format!("; `{name}` here is a value of type {found}; {fix}")
     }
 
-    /// The first name in `expr` that a site's type reaches, that has a value which isn't one of
-    /// `entry`'s, and that is also one of its cases.
-    fn hidden_case(
-        &self,
-        expr: ExprId,
-        expected: &Type,
-        entry: &UnionEntry,
-    ) -> Option<(ExprId, Name)> {
+    /// The first name, or call of a name, in `expr` that a site's type reaches, whose value isn't one
+    /// of `entry`'s, where the name is also one of its cases.
+    fn hidden_case(&self, expr: ExprId, expected: &Type, entry: &UnionEntry) -> Option<ExprId> {
         if self.spread_read(expr).is_some() {
             return None;
         }
-        if let ast::Expr::Ident(name) = self.expr(expr) {
+        let is_case = match self.expr(expr) {
+            ast::Expr::Ident(name) => {
+                let mut cases = entry.def.cases.iter();
+                !self.bare_names.contains_key(&expr)
+                    && cases.any(|case| case.name == *name && case.fields.is_empty())
+            }
+            ast::Expr::Call { .. } => self.hidden_positional_case(expr, entry, None).is_some(),
+            _ => false,
+        };
+        if is_case {
             let ty = self.recorded_type(expr);
-            let cases = &entry.def.cases;
-            let is_case = cases
-                .iter()
-                .any(|case| case.name == *name && case.fields.is_empty());
-            let hides = is_case
-                && !self.bare_names.contains_key(&expr)
-                && !ty.item().is_error()
-                && !self.type_satisfies_expected(ty.item(), expected.item());
-            return hides.then(|| (expr, name.clone()));
+            let hides =
+                !ty.item().is_error() && !self.type_satisfies_expected(ty.item(), expected.item());
+            return hides.then_some(expr);
         }
         self.reached_values(expr)
             .into_iter()
@@ -210,7 +255,7 @@ impl InferenceContext<'_> {
     }
 
     /// A name that this file has for `union`.
-    fn visible_union_name(&self, union: &UnionType) -> Option<Name> {
+    pub(super) fn visible_union_name(&self, union: &UnionType) -> Option<Name> {
         let origin = union.origin()?;
         self.module
             .bindings(PreparedNamespace::Type)

@@ -1,5 +1,5 @@
-module main.nx fingerprint 17177704571415329775
-links @nx/agent/agent.nx version "0aeeab5b50b2f1fd" fingerprint 15097637627327149526
+module main.nx fingerprint 4299340587250691830
+links @nx/agent/agent.nx version "0acf86964629f76a" fingerprint 9940606893757828167
 requires function-values-v1
 entrypoints functions [findPlans lookupOrder openTicket root] components []
 
@@ -26,7 +26,7 @@ value refundPolicy @14:1-17:14 =
 value shop @19:1-19:76 =
   <@nx/agent/agent.nx:HttpConnection name="shop" baseUrl="https://api.example.com" />
 
-function lookupOrder(orderId: string): @nx/agent/agent.nx:HttpArguments @22:1-26:80 =
+function lookupOrder(orderId: string): @nx/agent/agent.nx:HttpArguments @22:1-26:54 =
   <@nx/agent/agent.nx:HttpArguments pathParams=<@nx/agent/agent.nx:HttpParam name="orderId" value=orderId /> />
 
 function openTicket(subject: string): @nx/agent/agent.nx:HttpArguments @29:1-33:72 =

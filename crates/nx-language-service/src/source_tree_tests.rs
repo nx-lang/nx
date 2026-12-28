@@ -194,10 +194,11 @@ fn punctuation(role: SourceRole) -> &'static [&'static str] {
         SourceRole::Parameter | SourceRole::StateField | SourceRole::Field => {
             &["content", "?", ":", "=", "{", "}", "(", ")"]
         }
-        SourceRole::UnionCase => &["|", "implicit", "{", "}"],
+        SourceRole::UnionCase => &["|", "implicit", "{", "}", "(", ")", ","],
         SourceRole::Emit => &["extends", "{", "}"],
         SourceRole::KeyClause => &["key", "{", "}"],
-        SourceRole::Element => &["<", ">", "/", ":", "raw", "{", "}", "(", ")"],
+        // A construction by position is an element too, whose values commas separate.
+        SourceRole::Element => &["<", ">", "/", ":", "raw", "{", "}", "(", ")", ","],
         SourceRole::Attribute => &["=", "{", "}", "(", ")"],
         SourceRole::Embed => &["@{", "}", "{", "(", ")"],
         SourceRole::Empty => &["{", "}"],
@@ -3269,4 +3270,154 @@ fn a_spread_of_an_expression_holds_it() {
     assert!(spread.sets.is_empty(), "{:?}", spread.sets);
     assert_eq!(spread.overridden, ["a"]);
     assert_eq!(children(&tree, spread)[0].role, SourceRole::Call);
+}
+
+const MARKS: &str = r#"type State = idle | busy
+type Base = { note?: string }
+type Mark extends Base = (at: float64, state: State = idle, label?: string)
+type Pair = (from: Mark, to: Mark)
+type Move extends Base = | none | rotate(degrees: float64, about: Pair) | shift { by: float64 }
+type Corner = (x: float64, y: float64)
+type Track = { marks?: Mark+  move?: Move  pair?: Pair  corner?: Corner }
+"#;
+
+/// The keys, with what each node is, refers to and holds, apart from how it is written.
+fn meanings(tree: &SourceTree) -> Vec<String> {
+    let mut found = (tree.nodes.iter())
+        .map(|node| {
+            let declaration = node
+                .declaration
+                .map(|index| &tree.declarations[index as usize].name);
+            let value = (&node.value, &node.color, &node.ty);
+            format!("{} {:?} {declaration:?} {value:?}", node.key, node.role)
+        })
+        .collect::<Vec<_>>();
+    found.sort();
+    found
+}
+
+#[test]
+fn a_construction_by_position_is_the_element_that_names_the_fields() {
+    let types = MARKS.replace("corner?: Corner", "corner?: Place")
+        + "type Place = | implicit at(corner: Corner) | center\n";
+    let short = format!(
+        "{types}let root() = <Track marks={{(0, busy) Mark(1, idle, \"a\")}} \
+         move=rotate(45, ((0, idle), (1, busy))) corner=(1, -2) />"
+    );
+    let long = format!(
+        "{types}let root() = <Track marks={{<Mark at=0 state=busy /> <Mark at=1 state=idle label=\"a\" />}} \
+         move=<Move.rotate degrees=45 about=<Pair from=<Mark at=0 state=idle /> to=<Mark at=1 state=busy /> /> /> \
+         corner=<Corner x=1 y=-2 /> />"
+    );
+    let tree = tree_for(&short);
+    assert_eq!(violations(&short, &tree), Vec::<String>::new());
+    assert_eq!(meanings(&tree), meanings(&tree_for(&long)));
+
+    let positional = |node: &&SourceNode| node.flags.contains(&SourceFlag::Positional);
+    let elements = nodes(&tree, SourceRole::Element);
+    let elements: Vec<_> = elements.into_iter().filter(positional).collect();
+    let written: Vec<_> = (elements.iter())
+        .map(|node| (text(&short, node), node.name.as_deref()))
+        .collect();
+    assert_eq!(
+        written,
+        [
+            ("(0, busy)", None),
+            ("Mark(1, idle, \"a\")", Some("Mark")),
+            ("rotate(45, ((0, idle), (1, busy)))", Some("rotate")),
+            ("((0, idle), (1, busy))", None),
+            ("(0, idle)", None),
+            ("(1, busy)", None),
+            ("(1, -2)", None),
+        ]
+    );
+    let values = children(&tree, elements[2]);
+    let values: Vec<_> = (values.into_iter())
+        .map(|node| (node.name.as_deref(), text(&short, node), positional(&node)))
+        .collect();
+    assert_eq!(
+        values,
+        [
+            (Some("degrees"), "45", true),
+            (Some("about"), "((0, idle), (1, busy))", true)
+        ]
+    );
+    assert_eq!(declaration(&tree, elements[2]).name, "Move");
+}
+
+#[test]
+fn a_declaration_says_which_position_each_property_has() {
+    let source = format!("{MARKS}let root() = <Track move={{rotate(1, (Mark(1), Mark(2)))}} />");
+    let tree = tree_for(&source);
+    let positions = |properties: &[SourceProperty]| {
+        (properties.iter())
+            .map(|property| (property.name.clone(), property.position))
+            .collect::<Vec<_>>()
+    };
+    let expect = |expected: &[(&str, Option<u32>)]| {
+        (expected.iter())
+            .map(|(name, position)| (name.to_string(), *position))
+            .collect::<Vec<_>>()
+    };
+    let mark = entry(&tree, "Mark");
+    assert_eq!(mark.positional, Some(true));
+    assert_eq!(
+        positions(&mark.properties),
+        expect(&[
+            ("note", None),
+            ("at", Some(0)),
+            ("state", Some(1)),
+            ("label", Some(2))
+        ])
+    );
+    let track = entry(&tree, "Track");
+    assert_eq!(track.positional, None);
+    assert!(track
+        .properties
+        .iter()
+        .all(|property| property.position.is_none()));
+    let union = entry(&tree, "Move");
+    assert_eq!(union.positional, None);
+    let cases: Vec<_> = (union.cases.iter())
+        .map(|case| {
+            (
+                case.name.as_str(),
+                case.positional,
+                positions(&case.properties),
+            )
+        })
+        .collect();
+    assert_eq!(
+        cases,
+        [
+            ("none", None, vec![]),
+            (
+                "rotate",
+                Some(true),
+                expect(&[("degrees", Some(0)), ("about", Some(1))])
+            ),
+            ("shift", None, expect(&[("by", None)])),
+        ]
+    );
+}
+
+#[test]
+fn values_that_construct_nothing_known_are_an_element_that_refers_to_nothing() {
+    let source = format!("{MARKS}let area(x: float64) = x\nlet root() = {{ (1, 2) area(1) }}");
+    let tree = tree_for(&source);
+    assert_eq!(violations(&source, &tree), Vec::<String>::new());
+    let element = keyed(&tree, "root.body[0]");
+    assert_eq!(
+        (element.role, element.declaration),
+        (SourceRole::Element, None)
+    );
+    let values = children(&tree, element);
+    let values: Vec<_> = (values.iter())
+        .map(|node| (node.key.as_str(), node.name.as_deref()))
+        .collect();
+    assert_eq!(
+        values,
+        [("root.body[0][0]", None), ("root.body[0][1]", None)]
+    );
+    assert_eq!(keyed(&tree, "root.body[1]").role, SourceRole::Call);
 }

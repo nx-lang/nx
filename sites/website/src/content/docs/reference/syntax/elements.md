@@ -18,8 +18,9 @@ let <UserForm user:User isLocked:boolean /> =
 ```
 
 - A property value needs no braces when it is a literal, a negated numeric literal, a
-  [union case name](/reference/syntax/types#short-case-names), or a single element: `variant="primary"`, `count=3`, `tone=primary`,
-  `padding=<Thickness Left=4.0/>`.
+  [union case name](/reference/syntax/types#short-case-names), a record or a case
+  [by position](/reference/syntax/types#records-by-position), or a single element: `variant="primary"`, `count=3`,
+  `tone=primary`, `at=(10, 20)`, `turn=rotate(45)`, `padding=<Thickness Left=4.0/>`.
 - Braces hold any other expression, and they hold sequences: `value={user.name}`,
   `points={ <Point x=0 y=0/> <Point x=1 y=1/> }`. A sequence keeps its braces even when it holds a
   single item, which is also how a sequence-valued property formats.
@@ -225,14 +226,18 @@ property during invocation.
 
 ```nx
 type User = { id:string name:string email:string }
-type Point = { x:int y:int }
+type Point = (x:int, y:int)
+
+external component <DrawingCanvas points:Point+ />
 
 let card = <UserCard user=<User id="456" name="Jane" email="jane@example.com"/> />
 let canvas = <DrawingCanvas points={ <Point x=10 y=20/> <Point x=30 y=40/> } />
+let shorter = <DrawingCanvas points={(10, 20) (30, 40)} />
 ```
 
 Attributes may receive typed objects or sequences when the signature permits. A single object
-stands on its own; a sequence goes in braces.
+stands on its own; a sequence goes in braces. A type whose fields are declared in parentheses, as `Point`
+is, can be written [by position](/reference/syntax/types#records-by-position).
 
 Element-shaped construction also builds patches. Every record `T` has an update record `T.Update`
 whose fields are all optional, so the element names only the fields that change. A component is

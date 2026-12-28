@@ -1,0 +1,24 @@
+{
+  "counts": {
+    "main.nx::Mover": {
+      "batches": [
+        64,
+        48
+      ],
+      "initial": 59
+    },
+    "main.nx::compared#equal": 59,
+    "main.nx::listed#two": 99,
+    "main.nx::named": 61,
+    "main.nx::nested#off": 167,
+    "main.nx::nested#on": 174,
+    "main.nx::omitted": 104,
+    "main.nx::patched#one": 14,
+    "main.nx::provided": 36,
+    "main.nx::root": 30,
+    "main.nx::shifted#empty": 42,
+    "main.nx::shifted#given": 40,
+    "main.nx::stopped#within": 14,
+    "main.nx::twice": 78
+  }
+}

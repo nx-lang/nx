@@ -43,6 +43,16 @@
           }
         ]
       },
+      "positional": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
+          }
+        ]
+      },
       "properties": {
         "multiple": true,
         "required": false,
@@ -410,6 +420,51 @@
           }
         ]
       }
+    }
+  },
+  {
+    "type": "construction_expression",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "value_expression",
+          "named": true
+        },
+        {
+          "type": "values_braced_expression",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "contextual_construction",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "rhs_expression",
+          "named": true
+        }
+      ]
     }
   },
   {
@@ -911,6 +966,16 @@
           }
         ]
       },
+      "key": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "key_clause",
+            "named": true
+          }
+        ]
+      },
       "name": {
         "multiple": false,
         "required": true,
@@ -918,6 +983,16 @@
           {
             "type": "identifier",
             "named": true
+          }
+        ]
+      },
+      "positional": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
           }
         ]
       },
@@ -1532,6 +1607,10 @@
       "multiple": false,
       "required": false,
       "types": [
+        {
+          "type": "contextual_construction",
+          "named": true
+        },
         {
           "type": "literal",
           "named": true
@@ -2232,6 +2311,16 @@
           }
         ]
       },
+      "positional": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
+          }
+        ]
+      },
       "properties": {
         "multiple": true,
         "required": false,
@@ -2262,6 +2351,10 @@
       "multiple": false,
       "required": true,
       "types": [
+        {
+          "type": "contextual_construction",
+          "named": true
+        },
         {
           "type": "contextual_name",
           "named": true
@@ -2549,7 +2642,7 @@
       },
       "type": {
         "multiple": false,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "type",
@@ -2563,6 +2656,16 @@
         "types": [
           {
             "type": "units_clause",
+            "named": true
+          }
+        ]
+      },
+      "unnamed_fields": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "unnamed_field_list",
             "named": true
           }
         ]
@@ -2610,6 +2713,16 @@
           {
             "type": "identifier",
             "named": true
+          }
+        ]
+      },
+      "positional": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "(",
+            "named": false
           }
         ]
       },
@@ -2757,6 +2870,21 @@
       "types": [
         {
           "type": "unit_definition",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "unnamed_field_list",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "type",
           "named": true
         }
       ]
@@ -3113,6 +3241,10 @@
       "types": [
         {
           "type": "call_expression",
+          "named": true
+        },
+        {
+          "type": "construction_expression",
           "named": true
         },
         {

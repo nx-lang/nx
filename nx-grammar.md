@@ -88,15 +88,24 @@ UnionCaseList ::=
    called `implicit`. Analysis accepts it on one case of a union, with exactly one required field,
    whose type no value of the union has (`invalid-implicit-case`). *)
 BareUnionCase ::=
-    ["implicit"] Identifier ["{" {PropertyDefinition} "}"] [UnitsClause]
+    ["implicit"] Identifier ["{" {PropertyDefinition} "}" | PositionalFields] [UnitsClause]
 
 UnionCase ::=
-    "|" ["implicit"] Identifier ["{" {PropertyDefinition} "}"] [UnitsClause]
+    "|" ["implicit"] Identifier ["{" {PropertyDefinition} "}" | PositionalFields] [UnitsClause]
 
 RecordDefinition ::=
-    [VisibilityModifier] ["abstract"] "type" Identifier ["extends" QualifiedName] "=" "{"
-        [KeyClause] {PropertyDefinition}
-    "}"
+    [VisibilityModifier] ["abstract"] "type" Identifier ["extends" QualifiedName] "="
+        ( "{" [KeyClause] {PropertyDefinition} "}" | PositionalFields )
+
+(* Fields in parentheses declare a record or case that is also constructed by position,
+   `type Point = (x: float64, y: float64)` and `| rotate(degrees: float64)`. The first name's ":" or
+   "?:" tells it from a parenthesized type, so `type A = (B)` is an alias. The rules are those of a
+   ParenFunctionDefinition's parameters: each name once, and each field that may be left out after
+   those that may not. The parser also reads an empty list, a KeyClause as an entry, `abstract`
+   before the type, a positional case alone without its "|", and parentheses on an action, all of
+   which validation reports. *)
+PositionalFields ::=
+    "(" PropertyDefinition {"," PropertyDefinition} ")"
 
 (* A record's key: the fields that identify an item, `key email` or `key { workspace email }`.
    "key" is a keyword only as the first token of a record body entry; `key: string` is still a
@@ -433,6 +442,7 @@ RhsExpression ::=
     | Literal
     | SignedNumericLiteral
     | ContextualName
+    | ContextualConstruction
     | ValuesBracedExpression
 
 (* An unbraced value is always a literal, never an expression. A ContextualName is a single
@@ -441,6 +451,14 @@ RhsExpression ::=
    binding site — a case of the union that types it — rather than against lexical scope. *)
 ContextualName ::=
     Identifier
+
+(* A record or union case by position, `from=(0, -5)` and `transform=rotate(45)`. Each value is an
+   unbraced value too. The name has no space before its "(", and is a case of the union that the
+   binding site expects, never a function in scope. The parser also reads one value without a name,
+   `width=(5)`, which validation reports. *)
+ContextualConstruction ::=
+    "(" RhsExpression "," RhsExpression {"," RhsExpression} ")"
+    | Identifier "(" [RhsExpression {"," RhsExpression}] ")"
 
 (* A `-` directly before a numeric literal, accepted only where a literal is required. Tokenization
    is unchanged and `-` remains a prefix operator in expressions, so `a-1` is still subtraction. *)
@@ -469,6 +487,7 @@ ValueListItemExpression ::=
     | ParenFunctionCall
     | Unit
     | ParenthesizedExpression
+    | PositionalValues
     | "{" "}"   (* the empty value is an item and an operand: `{ "a" {} }`, `{ x == {} }` *)
 
 ValueExpression ::=
@@ -484,6 +503,11 @@ ValueOrValuesBracedExpression ::=
 
 ParenthesizedExpression ::=
     "(" ValueExpression ")"
+
+(* Two or more values in parentheses construct the positional record that the place expects,
+   `points={(0, 80) (25, 45)}`. It is a primary, so it can also be an operand, `p == (0, 0)`. *)
+PositionalValues ::=
+    "(" ValueOrValuesBracedExpression "," ValueOrValuesBracedExpression {"," ValueOrValuesBracedExpression} ")"
 
 ValueIfExpression ::=
     ValueIfSimpleExpression
@@ -532,7 +556,9 @@ ExistsExpression ::=
     ValueExpression "?"             (* `true` when the operand holds an item; binds as tightly as member access *)
 (* An argument may be a braced value, so a function takes a list the same way a property is bound
    one. A non-empty ValuesBracedExpression is still not a ValueListItemExpression, so `f({{a} b})`
-   does not parse: a list is not an item of a list. Only the empty brace `{}` is an item. *)
+   does not parse: a list is not an item of a list. Only the empty brace `{}` is an item.
+   A call of a positional record or union case constructs it, `Point(10, 20)`; semantic analysis
+   tells it from a function's call. *)
 ParenFunctionCall ::=
     ValueExpression "(" [ ValueOrValuesBracedExpression { "," ValueOrValuesBracedExpression } ] ")"
 
@@ -560,7 +586,9 @@ Literal ::=
 Element-style construction can target regular markup elements and scoped payload union cases. A
 payload union case is constructed with its qualified case name, for example
 `<LoadState.failed message={"Offline"} />`. A fieldless union case can be written as member access,
-for example `LoadState.idle`, and may also use an empty scoped constructor.
+for example `LoadState.idle`, and may also use an empty scoped constructor. A case declared with
+PositionalFields may also be written as a call, `Transform.rotate(45)`, or `rotate(45)` where its union is
+expected.
 
 Match-style `if value is { ... }` arms accept qualified union case patterns such as
 `LoadState.failed`. When the scrutinee is a local identifier, a matching arm narrows that identifier

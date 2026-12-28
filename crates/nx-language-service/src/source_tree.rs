@@ -41,7 +41,10 @@ use nx_hir::{
 };
 use nx_program::{VisualizerAttribute, VisualizerChoice};
 use nx_syntax::{parse_str, split_suffixed_literal, SyntaxKind, SyntaxNode};
-use nx_types::{Decimal, FieldPresence, SpreadField, SpreadSite, UnitLiteral, UnitMeaning};
+use nx_types::{
+    Construction, ConstructionTarget, Decimal, FieldPresence, SpreadField, SpreadSite, UnitLiteral,
+    UnitMeaning,
+};
 use rustc_hash::{FxHashMap, FxHashSet};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -285,6 +288,9 @@ pub enum SourceFlag {
     Private,
     /// The declaration is a `visualizer` declaration, named by its target.
     Visualizer,
+    /// The element is written by position, as `(10, 20)` or `rotate(45)`, or the attribute is one of
+    /// its values.
+    Positional,
 }
 
 /// One declaration a node refers to.
@@ -313,6 +319,9 @@ pub struct SourceDeclaration {
     /// The table indices of the declaration's bases, nearest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bases: Vec<u32>,
+    /// Present and `true` only for a record that can be constructed by position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positional: Option<bool>,
     /// A union's cases.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cases: Vec<SourceCase>,
@@ -537,6 +546,10 @@ pub struct SourceProperty {
     /// The doc comment, rendered as hover renders it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doc: Option<String>,
+    /// The property's position, from 0, in a construction by position; absent when it has none, as
+    /// an inherited property doesn't.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position: Option<u32>,
     /// `optional`, `content` and `inherited`, where they apply.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub flags: Vec<SourceFlag>,
@@ -573,6 +586,9 @@ pub struct SourceCase {
     /// The doc comment, rendered as hover renders it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub doc: Option<String>,
+    /// Present and `true` only for a case that can be constructed by position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub positional: Option<bool>,
     /// The case's payload fields.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub properties: Vec<SourceProperty>,
@@ -1323,7 +1339,14 @@ impl<'a> TreeBuilder<'a> {
             | SyntaxKind::PREFIX_UNARY_EXPRESSION
             | SyntaxKind::EXISTS_EXPRESSION => self.operator(node, parent, segment, flags),
             SyntaxKind::WITH_EXPRESSION => self.with_expression(node, parent, segment, flags),
-            SyntaxKind::CALL_EXPRESSION => self.call(node, parent, segment, flags),
+            SyntaxKind::CALL_EXPRESSION if self.construction_at(node.span()).is_none() => {
+                self.call(node, parent, segment, flags)
+            }
+            SyntaxKind::CALL_EXPRESSION
+            | SyntaxKind::CONTEXTUAL_CONSTRUCTION
+            | SyntaxKind::CONSTRUCTION_EXPRESSION => {
+                self.construction(node, parent, segment, flags)
+            }
             SyntaxKind::MEMBER_ACCESS_EXPRESSION | SyntaxKind::OPTIONAL_MEMBER_EXPRESSION => {
                 self.member_access(node, parent, segment, flags)
             }
@@ -2003,6 +2026,71 @@ impl<'a> TreeBuilder<'a> {
         self.spread_count = outer_spreads;
     }
 
+    /// A record or a case written by position: an element whose attributes are its values, each
+    /// named for the field that it fills, so that its keys are those of the element with names.
+    fn construction(
+        &mut self,
+        node: SyntaxNode<'_>,
+        parent: Option<usize>,
+        segment: String,
+        flags: &[SourceFlag],
+    ) {
+        let index = self.push_expression(SourceRole::Element, node, parent, segment, flags);
+        self.nodes[index].flags.push(SourceFlag::Positional);
+        let construction = self.construction_at(node.span()).cloned();
+        let mut properties = Vec::new();
+        if let Some(construction) = construction {
+            let origin = match &construction.target {
+                ConstructionTarget::Record(record) => record.origin(),
+                ConstructionTarget::Case(case) => case.origin.as_ref(),
+            };
+            let origin =
+                origin.map(|origin| (origin.module_identity().to_string(), origin.definition_id()));
+            self.nodes[index].declaration = origin.and_then(|origin| self.entry(&origin));
+            properties = construction.fields;
+        }
+
+        let mut position = 0;
+        for (field, child) in fields(node) {
+            if self.trivia(child, Some(index)) || !child.raw().is_named() {
+                continue;
+            }
+            if matches!(field, Some("callee" | "name")) {
+                self.nodes[index].name = Some(spell(child));
+                continue;
+            }
+            // A value that the parser invented to recover is not written, but has a position.
+            let property = properties.get(position).map(|name| name.to_string());
+            position += 1;
+            if child.span().is_empty() {
+                continue;
+            }
+            let segment = (property.clone()).unwrap_or_else(|| format!("[{}]", position - 1));
+            let attribute = self.push(SourceRole::Attribute, child.span(), Some(index), segment);
+            self.nodes[attribute].name = property;
+            self.nodes[attribute].flags.push(SourceFlag::Positional);
+            match negative_number(child) {
+                Some(number) => self.negative_literal(child, number, attribute),
+                None => self.expression(child, Some(attribute), "value".to_string(), &[]),
+            }
+        }
+    }
+
+    /// `-5` among values in braces: an operator there, and one literal here, as it is after a
+    /// property's `=`.
+    fn negative_literal(&mut self, node: SyntaxNode<'_>, number: SyntaxNode<'_>, owner: usize) {
+        let index = self.push_expression(
+            SourceRole::Literal,
+            node,
+            Some(owner),
+            "value".to_string(),
+            &[],
+        );
+        self.nodes[index].value = Some(node.text().to_string());
+        self.unit_literal(number, index);
+        self.nodes[index].implicit_case = self.implicit_case_at(node.span());
+    }
+
     /// The body of an element: its items, under an attribute named for the content property they
     /// bind to when the element's declaration has one.
     fn content(&mut self, node: SyntaxNode<'_>, element: usize, property: Option<&str>) {
@@ -2259,6 +2347,12 @@ impl<'a> TreeBuilder<'a> {
         self.exprs.get(&span).copied()
     }
 
+    /// What the values written by position at exactly `span` construct.
+    fn construction_at(&self, span: ByteTextRange) -> Option<&Construction> {
+        let analysis = self.analysis.as_ref()?;
+        analysis.artifact().constructions.get(&self.expr_at(span)?)
+    }
+
     /// What the number with a unit written at exactly `span` means at its site.
     fn unit_at(&self, span: ByteTextRange) -> Option<UnitLiteral> {
         let analysis = self.analysis.as_ref()?;
@@ -2432,6 +2526,7 @@ impl<'a> TreeBuilder<'a> {
             properties: Vec::new(),
             state: Vec::new(),
             bases: Vec::new(),
+            positional: None,
             cases: Vec::new(),
             ty: None,
             value_range: None,
@@ -2458,6 +2553,7 @@ impl<'a> TreeBuilder<'a> {
             for mut property in self.own_properties(&workspace, declaring, declaring_item) {
                 if inherited {
                     property.flags.push(SourceFlag::Inherited);
+                    property.position = None;
                 }
                 match properties
                     .iter_mut()
@@ -2491,13 +2587,13 @@ impl<'a> TreeBuilder<'a> {
                     .map(|case| SourceCase {
                         name: case.name.as_str().to_string(),
                         doc: self.scope.render_doc(module, case.doc.as_ref()),
-                        properties: case
-                            .fields
-                            .iter()
-                            .map(|field| {
+                        positional: case.positional.then_some(true),
+                        properties: positioned(
+                            case.positional,
+                            case.fields.iter().map(|field| {
                                 property(&workspace, &self.scope, module, case_field_parts(field))
-                            })
-                            .collect(),
+                            }),
+                        ),
                         units: source_units(case.units.as_ref()),
                         implicit: implicit_field(&workspace, origin, case).map(
                             |(module, field)| property(&workspace, &self.scope, &module, field),
@@ -2540,7 +2636,8 @@ impl<'a> TreeBuilder<'a> {
                     .flatten()
                     .map(|span| self.index.range_from_bytes(span));
             }
-            Item::Function(_) | Item::Record(_) => {}
+            Item::Record(record) => entry.positional = record.positional.then_some(true),
+            Item::Function(_) => {}
         }
         Some(index)
     }
@@ -2842,11 +2939,11 @@ impl<'a> TreeBuilder<'a> {
     ) -> Vec<SourceProperty> {
         let module = origin.0.as_str();
         match item {
-            Item::Record(record) => record
-                .properties
-                .iter()
-                .map(|field| field_property(workspace, &self.scope, module, field))
-                .collect(),
+            Item::Record(record) => positioned(
+                record.positional,
+                (record.properties.iter())
+                    .map(|field| field_property(workspace, &self.scope, module, field)),
+            ),
             Item::Component(component) => component
                 .props
                 .iter()
@@ -3383,6 +3480,20 @@ fn case_field_parts(field: &UnionCaseField) -> PropertyParts<'_> {
     }
 }
 
+/// The declared fields of a record or a case, with their positions when it is `positional`.
+fn positioned(
+    positional: bool,
+    properties: impl Iterator<Item = SourceProperty>,
+) -> Vec<SourceProperty> {
+    (0..)
+        .zip(properties)
+        .map(|(position, property)| SourceProperty {
+            position: positional.then_some(position),
+            ..property
+        })
+        .collect()
+}
+
 fn field_property(
     workspace: &WorkspaceDeclarations,
     scope: &DocumentScope,
@@ -3412,6 +3523,7 @@ fn property(
             .default
             .and_then(|default| default_text(workspace, module, default)),
         doc: scope.render_doc(module, parts.doc),
+        position: None,
         flags,
         bounds: type_bounds(workspace, module, parts.ty, 0),
         units: type_units(workspace, module, parts.ty),
@@ -3661,6 +3773,21 @@ fn role_name(role: SourceRole) -> &'static str {
         SourceRole::Unparsed => "unparsed",
         _ => "comment",
     }
+}
+
+/// The number in `-5` that is written as an expression, with nothing between it and its sign.
+fn negative_number(node: SyntaxNode<'_>) -> Option<SyntaxNode<'_>> {
+    let sign = descendant(node, SyntaxKind::PREFIX_UNARY_EXPRESSION)?;
+    let digits = node.text().strip_prefix('-')?;
+    let number = sign.child_by_field("operand")?;
+    let is_number = digits.starts_with(|c: char| c.is_ascii_digit());
+    (sign.span() == node.span() && is_number && number.text() == digits)
+        .then(|| {
+            descendant(number, SyntaxKind::LITERAL)
+                .or_else(|| descendant(number, SyntaxKind::SUFFIXED_LITERAL))
+        })
+        .flatten()
+        .filter(|literal| literal.text() == digits)
 }
 
 /// Each child of `node`, tokens included, with the field it fills.

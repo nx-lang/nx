@@ -2357,10 +2357,17 @@ runtime API, so nothing needs this yet.
 
 ## Record construction
 
-Named records require element syntax (`<User name="Bob" />`). Implicit positional record
-constructors are intentionally unsupported; explicitly declared factories can provide that
-interface. Conditional property fragments execute through the IR runtimes. Broader rules for
-function call styles and first-class calling conventions remain a separate design topic.
+A record or union case declared with its fields in parentheses, `type Point = (x: float64, y: float64)`, can be
+constructed by position, and one declared in braces only with names (`add-positional-records`). That change
+leaves these for later:
+
+- **Actions**, so that a handler can write `ValueChanged(5)`.
+- **A key** for a positional record, perhaps `type Option = (value: string, label: string) key value`. Until
+  then such a type is declared with braces, or its lists match by position or by the loop's own `key`.
+- **Records with type parameters**, such as `Pair("a", 1)`, which needs the arguments to be inferred.
+- **Taking values apart** in `let`, `for` and patterns. `(a, b)` is free in all three.
+- **`spring` for `spring()`** where every field of a case has a default.
+- **Records where nothing is expected**, `let p = (10, 20)`, only if NX gets tuple types.
 
 ## `@nx/color`'s `toHsl` and `toOklch` differ in the last digit between the IR runtimes
 
