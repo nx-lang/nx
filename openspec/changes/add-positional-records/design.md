@@ -66,9 +66,13 @@ The name doesn't say which value is which. `Shadow(#0000001a, 0, 4, 6)` is as un
 `(10, 5)` where a `Transform` is expected could be a move or a scale, so it is an error that shows the names.
 There is no search for the one case that fits, since a new case would then change what existing code means.
 
-A case's own name is enough where its union is expected, as it is for a case without fields. In braces a visible
-value of that name wins, so with a function `scale` in scope `{scale(2)}` calls it, and `Transform.scale(2)` is the
-case. The error says so when the result doesn't fit. A type of that name is not a value and doesn't win.
+A case's own name is enough where its union is expected, as it is for a case without fields. In braces a
+visible function of that name wins, and `Transform.scale(2)` is then the case; the error says so. A record of
+that name doesn't win, as it doesn't for a bare name.
+
+A prop or variable of that name doesn't win either, unlike for a bare name. Calling one by position is always
+an error today, so `scale(2)` can only mean the case, and a component with a prop `scale` shouldn't have to
+write its name in full.
 
 ### 4. Without braces, still a literal
 
@@ -100,6 +104,9 @@ step, since `(…)` without a name is a spelling of the field's value and not a 
 
 A pending value at no type, at `object`, or at an abstract type is an error with its own code. The message
 gives both ways out: a type for the declaration, or the name.
+
+`??` follows the rule for `50%` too: the place types both sides, and one side doesn't type the other. Beside
+`==` a plain value is never read as an implicit case, and neither is `(…)`.
 
 ### 7. The checker rewrites it to a record
 
@@ -133,6 +140,8 @@ The rule for the style guide: `( )` for two to four fields whose order most read
 | `Easing` | CSS `cubic-bezier` | yes |
 | `GradientStop` | position, color | yes |
 | `HttpParam` | name, value | yes |
+| `Transform.translate`, `scale`, `rotate`, `skewX`, `skewY` | SVG's functions of these names | yes |
+| `Transform.matrix` | SVG's, but six bare numbers | no |
 | `Shadow` | five values, and CSS puts the color last | no |
 | `Stroke`, `TextStyle`, token groups | none that is known | no |
 | `Paint` | the gradients take four numbers and a list | no |
@@ -152,11 +161,13 @@ The grammar was changed for all of this and generated. It needs two new declared
   when the types agree. It is the author's choice, and the docs say so where they introduce the form.
 - **`(a, b)` hides the type from someone reading a diff.** Hover, the opt-in and the style rule limit it.
 - **Two ways to write a point.** The style guide prefers `( )` for these types, and Visual shows both alike.
-- **Common names.** A function called `rotate` or `scale` hides the case in braces. See decision 3.
+- **Common names.** A function called `rotate` or `scale` hides the case in braces. The error shows the full name.
 
 ## Next
 
 - **Actions**, so that a handler can write `ValueChanged(5)`.
+- **A key** for a positional record, perhaps `type Option = (value: string, label: string) key value`. Until
+  then such a type is declared with braces, or its lists match by position or by the loop's own `key`.
 - **Records with type parameters**, such as `Pair("a", 1)`, which needs the arguments to be inferred.
 - **Taking values apart** in `let`, `for` and patterns. `(a, b)` is free in all three.
 - **`spring` for `spring()`** where every field of a case has a default.

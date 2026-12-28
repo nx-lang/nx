@@ -7,7 +7,8 @@ It SHALL have one `attribute` child for each value, in order, with the name of i
 whose range is the value's and whose child is the value's node. The parentheses, the commas and the name SHALL belong to
 the `element` node. The keys SHALL be those of the element with names, so that they are equal in both spellings.
 
-A record's entry and a union case's entry in the declaration table SHALL say whether it is positional.
+A record's entry and a union case's entry in the declaration table SHALL say whether it is positional, and each of its
+properties which position it has. A property that a base declares SHALL have none.
 
 Where the checker gave the values no record, the node SHALL refer to nothing, and its attributes SHALL be keyed
 by position and have no name.

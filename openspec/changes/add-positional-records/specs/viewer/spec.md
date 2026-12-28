@@ -6,7 +6,7 @@ the same fields has, each value under the name or label of its field. In code th
 its parentheses.
 
 Where the host has set `editable`, the menus and the list of properties that an element does not set SHALL offer only
-what the source edit takes: adding the first property that is left out, and removing the last value where it may
+what the source edit takes: adding the property with the next position, and removing the last value where it may
 be omitted. The other properties SHALL still be listed.
 
 #### Scenario: A stop

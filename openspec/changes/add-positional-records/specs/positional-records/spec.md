@@ -5,9 +5,11 @@ A record SHALL be declared with its fields in parentheses, `type Point = (x: flo
 braces, as today, and a union case likewise, `| translate(x: float64, y: float64)`. A type declared with
 parentheses is *positional*. Its list SHALL take what a paren-style function's parameter list takes, under the
 same rules: fields separated by commas, `?`, defaults, constraints, one `content` field, doc comments, and
-every field that may be omitted after every field that is required. It SHALL hold at least one field, and SHALL
-NOT hold a type parameter or a key clause; the diagnostics for these two SHALL say to declare the type with braces.
-`implicit` and `units` SHALL work on a positional case as on another.
+every field that may be omitted after every field that is required. It SHALL hold at least one field, and
+SHALL NOT hold a type parameter or a key clause; the diagnostics for these two SHALL say to declare the type
+with braces. Only a `type` declaration SHALL take parentheses: an `action` and an emitted action SHALL be
+errors that say to use braces. A union of one positional case SHALL need its leading `|`, as any other, and
+without it the error SHALL show it. `implicit` and `units` SHALL work on a positional case as on another.
 
 `abstract` SHALL be rejected on a positional record. A positional record, and a union that has a positional
 case, MAY extend a base whose fields can all be omitted; a base with a required field SHALL be an error at the
@@ -36,6 +38,14 @@ a name.
 - **WHEN** a file contains `type Pair = (T: type, first: T)` or `type Member = (key email, email: string)`
 - **THEN** each SHALL be an error that says to declare the type with `{ }`
 
+#### Scenario: What can't have parentheses
+- **WHEN** a file contains `action Moved = (x: float64)` or a component's `emits { Moved(x: float64) }`
+- **THEN** each SHALL be an error that says to declare the action with `{ }`
+
+#### Scenario: One case
+- **WHEN** a file contains `type Id = id(value: string)`
+- **THEN** the error SHALL show `type Id = | id(value: string)`
+
 #### Scenario: A base
 - **WHEN** `abstract type Base = { note?: string }` and `type Tag extends Base = (label: string)`
 - **THEN** `Tag("New")` SHALL have the label `New` and an empty `note`, and `<Tag label="New" note="x" />` SHALL be accepted
@@ -43,10 +53,14 @@ a name.
 
 ### Requirement: A positional type is constructed by name
 Inside braces, a positional record's name followed directly by parentheses SHALL construct it, wherever a
-function call may be written, whatever the place expects, and through every way of naming the type: an import, a
+function call may be written, and through every way of naming the type: an import, a
 qualified name and an alias. A positional case SHALL be constructed so by its qualified name,
 `Transform.rotate(45)`. A visible value or function with the name SHALL win, as `source-analysis-pipeline`
-says.
+says, and so SHALL a positional case with the name where its union is expected, as `discriminated-unions` says.
+
+The name alone, `{Point}`, SHALL stay an error, since a type is not a value; at a site with a function type
+the message SHALL suggest a function. The companions of a positional record, such as `Point.Update`, SHALL NOT
+be positional.
 
 The values SHALL fill the fields in the order they are declared. Every required field SHALL have a value; the
 values MAY stop before any of the omissible ones, and a field left out SHALL have its default or be empty. Each value
@@ -70,18 +84,27 @@ field's type, its constraint, numeric widening, suffixes, bare case names and im
 - **WHEN** `GradientStop` has `offset: float64 where in 0.0..=1.0` and a file writes `GradientStop(2, #f00)`
 - **THEN** the error SHALL be the one that `<GradientStop offset=2 color=#f00 />` has, at the `2`
 
+#### Scenario: A record and a case with one name
+- **WHEN** `type Circle = (r: float64)` and `type Shape = Circle(r: float64) | Square(s: float64)` are visible, and a file writes `shape={Circle(5)}` at a `Shape` site and `let c = {Circle(5)}`
+- **THEN** the first SHALL be `Shape.Circle` and the second the record
+
+#### Scenario: Not a function and not a companion
+- **WHEN** a file writes `make={Point}` at a site of type `<function x: float64 y: float64 />: Point`, and `{Point.Update(1)}`
+- **THEN** both SHALL be errors, and the second SHALL show `<Point.Update ... />`
+
 #### Scenario: A space
 - **WHEN** a file writes `points={Point (10, 20)}`
 - **THEN** it SHALL be read as a list of a name and a value in parentheses, and the error SHALL suggest `Point(10, 20)`
 
 ### Requirement: Where one record is expected its name can be left out
-Two or more values in parentheses, `(10, 20)`, SHALL construct the positional record that is the item type of the place
-where they are written, with or without an import of that type. The place SHALL give them their type through
-every form by which it gives one to a suffixed literal, as `unit-literals` defines, and in every place that
-does so, the other side of `==` and `!=` and another such value's field included. The type of the
-whole expression SHALL be what it would be had the name been written.
+Two or more values in parentheses, `(10, 20)`, SHALL construct the positional record that is the item type of
+the place where they are written, with or without an import of that type. The place SHALL give them their type
+through every form by which it gives one to a suffixed literal, as `unit-literals` defines, and in every place
+that does so, the other side of `==` and `!=` and another such value's field included. The values SHALL fill
+the fields, and be checked, as they are in a construction by name. The type of the whole expression SHALL be
+what it would be had the name been written.
 
-One value in parentheses SHALL stay that value. Where the item type is a union with an implicit case, the
+Inside braces, one value in parentheses SHALL stay that value. Where the item type is a union with an implicit case, the
 values SHALL be read at that case's field, as `implicit-union-cases` defines.
 
 #### Scenario: A list and its branches
@@ -93,8 +116,9 @@ values SHALL be read at that case's field, as `implicit-union-cases` defines.
 - **THEN** each item SHALL be a `Point`
 
 #### Scenario: A result, an argument, a default and a fallback
-- **WHEN** a file contains `let shift(p: Point, by: Point = (0, 0)): Point = {(p.x + by.x, p.y + by.y)}`, `{shift((1, 2), (3, 4))}` and `{at ?? (0, 0)}` with `at: Point?`
+- **WHEN** a file contains `let shift(p: Point, by: Point = (0, 0)): Point = {(p.x + by.x, p.y + by.y)}`, `{shift((1, 2), (3, 4))}` and `let q: Point = {at ?? (0, 0)}` with `at: Point?`
 - **THEN** each SHALL be accepted, and the call SHALL be `Point(4, 6)`
+- **AND** `let q = {at ?? (0, 0)}` SHALL be an error that asks for a type, as `{size ?? 1fr}` is
 
 #### Scenario: Values in values
 - **WHEN** `type Segment = (from: Point, to: Point)` types `line` and a file writes `line=((0, 0), (10, 20))`
@@ -103,6 +127,10 @@ values SHALL be read at that case's field, as `implicit-union-cases` defines.
 #### Scenario: A comparison
 - **WHEN** a file writes `{p == (0, 0)}` with `p: Point`
 - **THEN** it SHALL compare `p` with `Point(0, 0)`
+
+#### Scenario: Too many values
+- **WHEN** a file writes `points={(1, 2, 3)}` at a `Point+` site
+- **THEN** the error SHALL say that `Point` takes 2 values, `x` and `y`
 
 #### Scenario: Two types of the same shape
 - **WHEN** `Offset` and `Point` are both declared `(x: float64, y: float64)`, and `(1, 2)` is written at a site of each
@@ -116,11 +144,15 @@ doesn't give them a positional record, and the message SHALL depend on what the 
 - nothing, `object` or an undecided type variable: that nothing says what the values are, with both remedies, a type
   annotation and a name;
 - a union without an implicit case that takes them: that a case needs its name, with the union's positional cases;
-- a record declared with braces: the element form of that record;
+- a record declared with braces, or a companion: the element form of that record;
 - an abstract record: that a name is needed;
-- any other type: that type.
+- several scalars, `float64+` for instance: that type and the braced list, `{1 2}`;
+- any other type: that type;
+- a type that has an error itself: nothing.
 
-Errors in the values themselves SHALL be reported as well only where their fields are known.
+An error that a value has by itself, such as an undefined name, SHALL be reported in every case. An error of a
+value against its field SHALL be reported only where the field is known, and a value that waits for its field,
+such as `idle`, SHALL NOT be reported besides.
 
 #### Scenario: No type
 - **WHEN** a file contains `let p = (10, 20)`
@@ -137,6 +169,11 @@ Errors in the values themselves SHALL be reported as well only where their field
 #### Scenario: A scalar
 - **WHEN** a file writes `width=(1, 2)` at a `float64` site
 - **THEN** the error SHALL say that `width` expects `float64`
+- **AND** at a `float64+` site it SHALL show `{1 2}`
+
+#### Scenario: One mistake
+- **WHEN** a file writes `let p = (nope, 2)`, and `at=(1, 2)` where the type of `at` is undefined
+- **THEN** `nope` and the missing type SHALL be reported for the first, and only the undefined type for the second
 
 ### Requirement: The form of a construction leaves no trace
 A record or case constructed by position, with or without its name, SHALL give the IR, the value, the JSON and the
@@ -146,7 +183,7 @@ what they are for one declared with braces. A value of a positional type SHALL b
 
 #### Scenario: Three spellings
 - **WHEN** three files differ only in writing `at=(10, 20)`, `at={Point(10, 20)}` and `at=<Point x=10 y=20 />`
-- **THEN** their IR and generated code SHALL be equal
+- **THEN** their IR SHALL be equal apart from spans, retained source and fingerprint, and their generated code SHALL be equal
 
 #### Scenario: Updates
 - **WHEN** a file writes `{p with { x=5 }}` with `p: Point`

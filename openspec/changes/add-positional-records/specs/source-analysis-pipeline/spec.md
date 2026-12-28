@@ -3,13 +3,12 @@
 ### Requirement: Named record construction requires element syntax
 Shared source analysis SHALL reject parenthesized construction of a named record declared with braces with
 `record-construction-requires-element`, before code generation or execution. A record declared with
-parentheses SHALL be constructed as `positional-records` defines. The diagnostic SHALL
-retain caller file identity and label the offending callee/call. It SHALL explain that records require named element construction and include a short illustrative
-example such as `<User ... />`. This diagnostic SHALL NOT require field enumeration, positional
-argument mapping, source-expression reconstruction or a generated rewrite/code action.
-Semantic callee resolution,
-not spelling or result type, SHALL determine whether this rule applies. Existing function calls,
-factory functions, first-class-function and shadowing rules SHALL remain unchanged.
+parentheses SHALL be constructed as `positional-records` defines. The diagnostic SHALL retain caller file
+identity and label the offending callee/call. It SHALL explain that records require named element construction
+and include a short illustrative example such as `<User ... />`. This diagnostic SHALL NOT require field
+enumeration, positional argument mapping, source-expression reconstruction or a generated rewrite/code action.
+Semantic callee resolution, not spelling or result type, SHALL determine whether this rule applies. Existing
+function calls, factory functions, first-class-function and shadowing rules SHALL remain unchanged.
 
 #### Scenario: Positional record call gives element guidance
 - **WHEN** `User` declares `name:string` and `age:int = 30` and source calls `User("Bob", 42)`

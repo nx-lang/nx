@@ -1,5 +1,113 @@
 ## MODIFIED Requirements
 
+### Requirement: Payloadless union cases support contextual construction
+At a binding site whose declared type is a discriminated union, the system SHALL accept a bare case name and
+SHALL resolve it against that union's payloadless cases. A bare name that matches a case requiring payload
+construction SHALL be rejected, and the diagnostic SHALL direct the author to the element-style constructor,
+or for a positional case to its name with parentheses. Resolution SHALL NOT require the union type to be in
+lexical scope at the use site.
+
+A resolved case SHALL lower and evaluate whether or not the using module can name its union,
+including a case that inherits fields from an abstract base.
+
+#### Scenario: Payloadless case is constructed by bare name
+- **WHEN** a file contains `type LoadState = idle | loading component <View state:LoadState /> = { <div /> } let v = <View state=loading />`
+- **THEN** type checking SHALL accept `loading` as a value of type `LoadState`
+- **AND** interpretation SHALL produce a case value with discriminator `LoadState.loading`
+
+#### Scenario: Bare name for a payload case is rejected
+- **WHEN** a file contains `type LoadState = idle | failed { message:string } component <View state:LoadState /> = { <div /> } let v = <View state=failed />`
+- **THEN** type checking SHALL reject `failed` because that case requires payload construction
+- **AND** the diagnostic SHALL direct the author to `<LoadState.failed ... />`
+
+#### Scenario: Union-typed property default accepts a bare case name
+- **WHEN** a file contains `type LoadState = idle | loading external component <View state:LoadState = idle />`
+- **THEN** type checking SHALL accept `idle` as the default for `state`
+
+#### Scenario: Case of a union declared in another module is constructed by bare name
+- **WHEN** a module imports a component whose property is typed by a union declared in another
+  module, and does not import that union
+- **THEN** a bare payloadless case name SHALL be accepted at that property
+- **AND** it SHALL evaluate to the same value as the qualified form of that case
+
+#### Scenario: Foreign case inheriting an abstract base is constructed with its base fields
+- **WHEN** the union in the declaring module extends an abstract record base, and a bare payloadless
+  case of it is written at a property of an imported component
+- **THEN** the constructed value SHALL carry the base's fields and their defaults
+
+#### Scenario: Bare name for a positional case is rejected
+- **WHEN** `type Transform = translate(x:float64 = 0, y:float64 = 0) | rotate(degrees:float64)` types `transform`, and a file writes `transform=rotate` and `transform=translate`
+- **THEN** each SHALL be rejected, and the diagnostics SHALL direct the author to `rotate(...)` and to `translate()`
+
+### Requirement: A bare name inside braces is a case where no value has that name
+Inside braces, a name that no visible value has SHALL be read as the unbraced form reads it: as the
+payloadless case of that name of the union expected there, with or without an import of the union. The
+expected type SHALL reach a name through the forms by which it reaches a suffixed literal, as
+`unit-literals` defines: parentheses, list items, the branches of `if` and match, the body of `for`,
+`let … in` and `provide`, both sides of `??`, a block's result, and a function's declared result. Each
+place that gives a suffixed literal its type from a union SHALL give a name its type: a property, a
+function argument, a default, an override, and the other side of `==` or `!=`.
+
+A visible value of that name SHALL win, whatever its type is: a parameter, a prop, a state field, a local
+binding, a loop variable, or a value or function of the module or of an import. In a field's default, the
+field itself and the later fields of its declaration SHALL count as values, although the default can't
+read them, so such a name stays an error. A type, a component or an action is not a value and SHALL NOT
+win. Where the value that wins doesn't fit the place and the expected union has a case of that name, the
+type error SHALL say so. It SHALL show the unbraced form, `align=end`, where the name is the whole value
+of a property, and otherwise the qualified form where the file can name the union.
+
+A name that is neither SHALL be reported once, as `undefined-identifier`, at the name. Where a union is
+expected, the message SHALL name the union and suggest a case with a similar name, and for a case with a
+payload it SHALL show the constructor, which for a positional case is its name with parentheses. Where no
+union is expected, the name SHALL stay undefined: in a `let` without a type, as an operand of any other
+operator, or as a condition or the subject of a match. There a name that is only a type, a component or an
+action SHALL stay the error it is. A name before a `.`, as in `Align.end`, SHALL keep its meaning.
+
+#### Scenario: A list
+- **WHEN** `columns` has type `Track+`, `Track` has the cases `auto` and `fr { value: float64 } units { fr }`, and a file writes `columns={auto 1fr}`
+- **THEN** the value SHALL be that of `columns={Track.auto <Track.fr value=1 />}`
+
+#### Scenario: A branch
+- **WHEN** a file contains `type Align = start | end`, `external component <Box align: Align />` and `component <Switch checked: boolean /> = { <Box align={if checked { end } else { start }} /> }`
+- **THEN** each branch SHALL be the case of `Align`
+
+#### Scenario: A result, an argument and a fallback
+- **WHEN** a file contains `let side(a?: Align): Align = { a ?? start }` and `let s = { side(end) }`
+- **THEN** both names SHALL be cases of `Align`
+
+#### Scenario: Beside a plain value
+- **WHEN** `width` has type `Length` with the cases `auto` and `implicit px { value: float64 }`, and a file writes `width={if wide { 120 } else { auto }}`
+- **THEN** the branches SHALL be `Length.px` with 120 and `Length.auto`
+
+#### Scenario: A variable wins
+- **WHEN** a function has a parameter `end: Align` and its body writes `<Box align={end} />`
+- **THEN** `align` SHALL be the parameter, and `<Box align=end />` in the same body SHALL be the case
+
+#### Scenario: A variable that doesn't fit
+- **WHEN** `component <Bar end: string /> = { <Box align={end} /> }` is checked
+- **THEN** the error SHALL say that `align` expects `Align` and that `end` here is a `string`, and SHALL show `align=end` for the case
+- **AND** for `align={if on { end } else { start }}` it SHALL show `Align.end`, or say that `Align` has the case where the file can't name it
+
+#### Scenario: A type of the same name
+- **WHEN** a file declares `type Shape = Circle | Square` and a component `Circle`, and writes `shape={Circle}` at a `Shape` property
+- **THEN** the value SHALL be `Shape.Circle`
+
+#### Scenario: A misspelled case
+- **WHEN** a file writes `columns={atuo 1fr}`
+- **THEN** the only error SHALL be `undefined-identifier` at `atuo`, naming `Track` and suggesting `auto`
+
+#### Scenario: No expected union
+- **WHEN** a file contains `let a = { end }` and `let b = { end == start }`, with no value of these names
+- **THEN** each name SHALL be reported as undefined
+
+#### Scenario: A comparison
+- **WHEN** a file contains `let isEnd(x: Align): boolean = { x == end }`
+- **THEN** `end` SHALL be the case of `Align`
+
+#### Scenario: A default that names a later field
+- **WHEN** a file contains `component <Bar align: Align = {end} end: Align = start />` or `state { end: Align = {end} }`
+- **THEN** `end` in braces SHALL be reported as undefined, as `component-syntax` requires
+
 ### Requirement: Union cases support scoped construction
 The system SHALL construct discriminated union cases through the owning union's scoped case name.
 Payload cases SHALL support element-style construction using `<Union.case ... />`, and those declared with
@@ -46,13 +154,13 @@ requires.
 - **THEN** type checking SHALL reject it and direct the author to `LoadState.idle`
 
 ### Requirement: Union declaration syntax
-The parser SHALL support discriminated union declarations using the `type` keyword followed by a
-case list. A case list SHALL be one or more cases separated by `|`. A leading `|` before the first
-case SHALL be optional when the list holds two or more cases, and SHALL be required when the list
-holds exactly one case, because `type A = B` without it is a type alias. Each case SHALL be scoped
-to the owning union, SHALL use an identifier case name, and MAY declare record-like fields using the
-existing `PropertyDefinition` shape, in braces or, as `positional-records` defines, in parentheses. The modifier `implicit` MAY precede one case's name, as
-`implicit-union-cases` defines.
+The parser SHALL support discriminated union declarations using the `type` keyword followed by a case list. A
+case list SHALL be one or more cases separated by `|`. A leading `|` before the first case SHALL be optional
+when the list holds two or more cases, and SHALL be required when the list holds exactly one case, because
+`type A = B` without it is a type alias. Each case SHALL be scoped to the owning union, SHALL use an
+identifier case name, and MAY declare record-like fields using the existing `PropertyDefinition` shape, in
+braces or, as `positional-records` defines, in parentheses. The modifier `implicit` MAY precede one case's
+name, as `implicit-union-cases` defines.
 
 There SHALL be no separate declaration form for a closed set of constants. A union whose cases all
 declare no fields, and which declares no base, is the form that scalar choices use.
@@ -98,14 +206,16 @@ declare no fields, and which declares no base, is the form that scalar choices u
 Where a union is expected, the name of one of its positional cases followed directly by parentheses SHALL
 construct that case, with or without an import of the union. The place SHALL reach it as it reaches a bare case name.
 
-Inside braces, a visible value of the name SHALL win, whatever its type is, by the rule for a bare case name. A type,
-a component or an action of the name SHALL NOT win over a case of the expected union. Where the value that wins
-gives a result that doesn't fit the place, the type error SHALL say that the union has a case of that name and
-show its qualified form where the file can name the union, or the unbraced form where the call is the whole
-value of a property. A name that is neither SHALL be reported once as undefined, naming the union and suggesting
-a case with a similar name.
+Inside braces, a visible function of the name SHALL win, a standard function such as `merge` included. A type,
+a component, an action, and a value that isn't a declared function, which no call by position can be about,
+SHALL NOT win over a case of the expected union. Where the function that wins makes the call an error, or its
+result doesn't fit the place, the error SHALL also say that the union has a case of that name and show its
+qualified form where the file can name the union, or the unbraced form where the call is the whole value of a
+property. A name that is neither SHALL be reported once as undefined, naming the union and suggesting a case
+with a similar name.
 
-At a site with no union, a case's own name SHALL NOT construct it.
+At a site with no union, a case's own name SHALL NOT construct it. A site typed by one case of a union SHALL accept that
+case by its name, and SHALL NOT accept its values without the name.
 
 #### Scenario: A list of cases
 - **WHEN** `transform` has type `Transform+` and a file writes `transform={translate(10, 5) rotate(45)}`
@@ -118,6 +228,11 @@ At a site with no union, a case's own name SHALL NOT construct it.
 #### Scenario: A function of the name
 - **WHEN** a file contains `let rotate(n: float64): float64 = { n }` and writes `transform={rotate(45)}`
 - **THEN** the error SHALL say that `transform` expects `Transform+` and that `rotate` here is a function, and SHALL show `transform=rotate(45)`
+
+#### Scenario: A prop of the name
+- **WHEN** `component <Card scale: float64 />` writes `transform={scale(2)}` in its body
+- **THEN** it SHALL be `Transform.scale` with 2
+- **AND** `{scale}` SHALL be the prop
 
 #### Scenario: A comparison and a branch
 - **WHEN** a file writes `{t == rotate(45)}` with `t: Transform`, and `transform={if on { rotate(45) } else { none }}`
