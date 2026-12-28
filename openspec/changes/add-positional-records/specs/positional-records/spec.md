@@ -4,7 +4,7 @@
 A record SHALL be declared with its fields in parentheses, `type Point = (x: float64, y: float64)`, or in
 braces, as today, and a union case likewise, `| translate(x: float64, y: float64)`. A type declared with
 parentheses is *positional*. Its list SHALL take what a paren-style function's parameter list takes, under the
-same rules: fields separated by commas, `?`, defaults, constraints, one `content` field, doc comments, and
+same rules: fields separated by commas, each name once, `?`, defaults, constraints, one `content` field, doc comments, and
 every field that may be omitted after every field that is required. It SHALL hold at least one field, and
 SHALL NOT hold a type parameter or a key clause; the diagnostics for these two SHALL say to declare the type
 with braces. Only a `type` declaration SHALL take parentheses: an `action` and an emitted action SHALL be

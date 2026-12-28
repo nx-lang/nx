@@ -40,12 +40,27 @@ type User = { name: string  age: int }    // by name
 
 NX functions make the same distinction: `let f(x: int)` is called by position or as an element, and
 `let <F x:int />` only as an element. The rules for the list are the ones a function's parameters have,
-so there is nothing new to learn: commas, defaults, `?`, constraints, a `content` field, and everything that a
-caller may omit at the end.
+so there is nothing new to learn: commas and no trailing one, defaults, `?`, constraints, a `content` field, no type
+parameters, and everything that a caller may omit at the end.
+
+| | Function | Record or case |
+| --- | --- | --- |
+| Declared | `let area(width: float64, height: float64): float64 = { … }` | `type Size = (width: float64, height: float64)` |
+| By position | `{area(200, 120)}` | `{Size(200, 120)}` |
+| By name | `<area width=200 height=120 />` | `<Size width=200 height=120 />` |
+| Without braces | no | a case, `rotate(45)`, or no name, `(200, 120)` |
+| An empty list | `let f() = …` | an error; a case without fields has no list |
+
+Comparing them found two faults in functions, which this change fixes so that both behave alike. An argument that
+doesn't fit is reported at the whole call, as "Argument 1" for the second one, and not by its parameter. And
+`let f(a: int, a: int)` is accepted, while a record and an element-style function report the second `a`.
 
 Alternatives considered:
 
 - *Every record.* It is what was removed. Swapping two `string` fields would break callers without a message.
+- *Parentheses after the name*, `type Point(x: float64, y: float64)`, as C#, Kotlin and Scala write it. It looks more
+  like a function and like `Point(10, 20)`. But every `type` says what it is after the `=`, `type User = { … }` and
+  unions included, and with `=` only the brackets differ between the two kinds of record.
 - *A modifier*, `positional type Point = { … }`. It says the same with one more keyword, and the declaration
   doesn't look like the use.
 - *A function*, `let pt(x: float64, y: float64): Point`. It works today, but gives each type a second name,

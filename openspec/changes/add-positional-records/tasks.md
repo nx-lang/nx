@@ -12,6 +12,7 @@
 - [ ] 2.4 `(…)` as a pending value: every place and form that a suffixed literal has, nested values, implicit cases, both sides of `==`.
 - [ ] 2.5 Rewrite to the record literal, moving what checking recorded for each value; values left pending are reported once.
 - [ ] 2.6 Diagnostics for each scenario, with the suggested form.
+- [ ] 2.6a In calls of functions, report an argument at its place by its parameter's name, and a repeated parameter name.
 - [ ] 2.7 Tests for each scenario; IR and generated code equal to element syntax; an `ir-conformance` program run on both runtimes.
 
 ## 3. Standard libraries

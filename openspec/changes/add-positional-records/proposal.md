@@ -36,10 +36,13 @@ used. This change lets the author of a type say that its order is meant to be us
 - **Standard libraries:** `Point`, `Size` and `Rect` in `@nx/geometry`, `Easing` in `@nx/design`, `GradientStop`
   and the cases of
   `Transform` in `@nx/graphics`, and `HttpParam` in `@nx/agent` are declared this way. `Shadow` and the others are not.
+- **Functions:** an argument that doesn't fit is reported at the argument, by its parameter's name, and a repeated
+  parameter name is an error. Both already hold for elements.
 - **Editors:** Visual shows and edits `(0, #f00)` as it does `<GradientStop offset=0 color=#f00 />`, with the
   names of the fields. Hover on a value says which field it is.
 
-No program that is accepted today changes its meaning.
+No program that is accepted today changes its meaning. One is refused that was accepted by mistake: a paren-style function
+with two parameters of the same name.
 
 ## Non-goals
 
@@ -60,6 +63,7 @@ No program that is accepted today changes its meaning.
 
 ### Modified Capabilities
 
+- `function-parameters`: errors in a call name the parameter, and a parameter's name is used once.
 - `source-analysis-pipeline`: `record-construction-requires-element` is for records declared with `{ }`.
 - `discriminated-unions`: a case can be declared with parentheses and constructed by position.
 - `unbraced-literal-forms`: `(10, 20)` and `rotate(45)` need no braces around them.
