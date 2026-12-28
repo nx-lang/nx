@@ -43,6 +43,13 @@
 (union_case
   name: (identifier) @constant)
 
+;; A union case by its bare name: `idle`, or the name before the values of a construction.
+(contextual_name
+  (identifier) @constant)
+
+(contextual_construction
+  name: (identifier) @constant)
+
 (record_definition
   name: (identifier) @type)
 
@@ -200,6 +207,10 @@
     name: (markup_identifier) @property))
 
 (action_definition
+  (property_definition
+    name: (markup_identifier) @property))
+
+(union_case
   (property_definition
     name: (markup_identifier) @property))
 
