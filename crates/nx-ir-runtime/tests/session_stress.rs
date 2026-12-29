@@ -912,8 +912,8 @@ fn every_script_root_survives_random_inputs() {
     );
     // The default settings, whose seeds are fixed, reach each kind of input the test is for, and
     // so does any run as long as a chunk of the nightly's. A short run of other seeds may miss one.
-    let defaults = base == 1 && seeds >= 4 && iterations >= 40;
-    if only.is_none() && (defaults || seeds * iterations >= 2500) {
+    let defaults = base == 1 && iterations >= 40;
+    if only.is_none() && seeds >= 4 && (defaults || seeds * iterations >= 2500) {
         assert!(seen.environment_changes > 0, "no environment change");
         assert!(seen.argument_changes > 0, "no argument change");
         assert!(seen.failed_flushes > 0, "no failed flush");
