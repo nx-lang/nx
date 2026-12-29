@@ -2,6 +2,52 @@
 
 All notable changes to this project will be documented in this file.
 
+## 0.16.0
+
+### Upgrading
+- Most code that needs a change gets an error that says what to write, such as "`250` needs a unit here; write
+  `250ms` (the same value) or `250s`".
+- Upgrade the compiler and every runtime together. The image format is the same, but a 0.15.0 runtime doesn't have
+  the new type `Percentage`.
+- Each section below lists its breaking changes first.
+
+### Units and percentages
+- **Breaking.** A number written where a type lists units needs one of them: `duration=250ms`, not `duration=250`.
+  0 needs none, and neither does a calculated value, `{base * 2}`, or one read by name. To take plain numbers too,
+  a type says `optional units { %=0.01 }`.
+- **Breaking.** In `@nx/design`, durations, spacing, radii, border widths and font sizes need their unit, as in
+  `padding=12px`. So do a stroke's `width`, `fontSize`, `rx` and `ry` in `@nx/graphics`. Opacities, line heights,
+  gradient stops and `@nx/color` take both forms.
+- **Breaking.** A number type takes `%` only if it lists it. `x=50%` at a plain `float64` was silently 0.5 and is
+  an error, and so are `let half = 50%` and `{n + 10%}` with a plain number `n`. Percentages still scale:
+  `{price * (1 - 20%)}`.
+- **Breaking.** On a number type, `%` needs its factor: `units { % }` stored 8 for `8%`. Write `%=0.01` or `%=1`.
+- **Breaking.** `x={part * 100%}` is an error where `x` is a union with a percentage case. It was silently
+  `part` units, not a percentage.
+- `Percentage` is a new built-in type for rates and shares. It holds a fraction and is written with `%`:
+  `discount: Percentage = 20%` is 0.2.
+
+### Records by position
+- **Breaking.** A function can't repeat a parameter's name.
+- A record or union case declared with its fields in parentheses can be written by position. With
+  `type Point = (x: float64, y: float64)`, write `Point(10, 20)`, or `(10, 20)` where a `Point` is expected:
+  `points={(0, 80) (25, 45)}`. A case always has its name: `transform={translate(10, 5) rotate(45)}`. Elements,
+  `<Point x=10 y=20 />`, still work, and types declared with braces can't be written by position.
+- In the standard libraries, `Point`, `Size`, `Rect`, `Easing`, `GradientStop`, `HttpParam` and the cases of
+  `Transform` other than `matrix` are declared this way.
+
+### Generated types
+- `nxlang typegen` writes `Percentage` as `double` in C# and as `number` in TypeScript.
+
+### Editor
+- Highlighting, hover and completion for records by position, and highlighting for `optional units`.
+
+### Visual view (unstable)
+- The number editor writes a unit where the type needs one, and offers `%` only where the type lists it.
+- A record written by position shows and edits as an element does.
+- The source tree has a new flag, `positional`, which a host that lists them all has to handle, and new fields for
+  units and positions.
+
 ## 0.15.0
 
 ### Upgrading
