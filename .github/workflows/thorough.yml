@@ -4,11 +4,12 @@
 # runs it at its defaults, 4 fixed seeds of 40 steps; this runs 500 seeds of 100 steps each night, from a
 # base seed that differs from run to run, so each night explores seeds no run has tried. A manual
 # run takes the seeds, the steps and the base seed as inputs, and runs against the branch picked
-# when it is started. It runs an optimized build that keeps debug assertions and overflow checks:
-# since the stress test's reload and undo steps, a debug build takes about 10 s a seed on a
-# developer machine, and the optimized one about 2 s.
+# when it is started. The seeds are split between four jobs that run at once, each with a range of
+# its own, so what a job's summary says is about its own seeds. It runs an optimized build that
+# keeps debug assertions and overflow checks: since the stress test's reload and undo steps, a debug
+# build takes several times as long.
 #
-# A second job runs the damage sweep of crates/nx-ir-runtime/tests/damage.rs in the `metered`
+# Another job runs the damage sweep of crates/nx-ir-runtime/tests/damage.rs in the `metered`
 # build, which the pull request build runs in the default build only.
 #
 # A failure, a panic in the runtime included, names its seed and step and gives the command that
@@ -22,9 +23,9 @@
 # sooner and may stop a deep program at another step with another limit. The test's own message
 # gives the command without `--release`.
 #
-# The whole run again: NX_SESSION_STRESS_BASE_SEED=<base seed> NX_SESSION_STRESS_SEEDS=500
-# NX_SESSION_STRESS_ITERATIONS=100, with the same build. The log and the job summary give the base
-# seed.
+# A job's whole run again: NX_SESSION_STRESS_BASE_SEED=<its first seed>
+# NX_SESSION_STRESS_SEEDS=<its count> NX_SESSION_STRESS_ITERATIONS=100, with the same build. The log
+# and the job summary give both.
 #
 # The same seeds are then run once more by the `metered` build, reloads included, and written as
 # session scripts (`NX_SESSION_STRESS_EMIT`), and the TypeScript runtime replays every one (`runtime/typescript/test/session-stress.test.mjs`):
@@ -67,15 +68,20 @@ concurrency:
 
 jobs:
   session-stress:
-    name: 🎲 Session stress
+    name: 🎲 Session stress (${{ matrix.part }} of ${{ strategy.job-total }})
     runs-on: ubuntu-latest
-    # The build takes a few minutes without a cache, and the default run about 20 minutes on a
-    # developer machine (about 2 s a seed). Writing the same seeds as scripts runs each twice
-    # more, and the TypeScript replay runs each three times, so the differential half takes
-    # longer than the stress run itself: about 11 s a seed on four cores with the writing and the
-    # replay overlapped, an hour and a half for 500 seeds, and about two hours for the job. Four
-    # hours leaves room for a runner half as fast.
-    timeout-minutes: 240
+    strategy:
+      # A failure in one range of seeds says nothing of the others, which run on.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    # The work grows with the session scripts the corpus holds, each of which every seed runs:
+    # measured on 2026-12-29, with 164 distinct ones, a seed takes about 90 s of one core (the
+    # stress run, the writing of its scripts, and the TypeScript replay, three runs a script and
+    # most of the time). That is about 50 minutes on four cores for a job's 125 seeds, with the
+    # builds and the first scripts to write before it. The limit leaves room for a runner half as
+    # fast. When a run nears it, add parts: the seeds divide themselves between them.
+    timeout-minutes: 180
     env:
       CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: 'true'
       CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: 'true'
@@ -93,6 +99,8 @@ jobs:
         ITERATIONS: ${{ inputs.iterations || '100' }}
         BASE_SEED: ${{ inputs.base_seed }}
         RUN_ID: ${{ github.run_id }}
+        PART: ${{ matrix.part }}
+        PARTS: ${{ strategy.job-total }}
       run: |
         if [ -z "$BASE_SEED" ]; then
           # Run ids grow, and 100000 seeds apart leaves each run its own range.
@@ -107,6 +115,17 @@ jobs:
           echo "::error::base_seed must be 0 or a whole number of at most 18 digits, not '${BASE_SEED}'."
           exit 1
         fi
+        # This job's range: the seeds divide between the parts as evenly as they go. A manual run
+        # of fewer seeds than parts leaves the first parts none, and they do nothing.
+        ALL_SEEDS=$SEEDS
+        FIRST=$((ALL_SEEDS * (PART - 1) / PARTS))
+        SEEDS=$((ALL_SEEDS * PART / PARTS - FIRST))
+        BASE_SEED=$((BASE_SEED + FIRST))
+        if [ "$SEEDS" -eq 0 ]; then
+          echo "NX_SESSION_STRESS_SEEDS=0" >> "$GITHUB_ENV"
+          echo "${ALL_SEEDS} seeds leave part ${PART} of ${PARTS} none to run."
+          exit 0
+        fi
         LAST_SEED=$((BASE_SEED + SEEDS - 1))
         {
           echo "NX_SESSION_STRESS_SEEDS=$SEEDS"
@@ -115,13 +134,13 @@ jobs:
         } >> "$GITHUB_ENV"
         echo "Base seed ${BASE_SEED}: seeds ${BASE_SEED} to ${LAST_SEED}, ${ITERATIONS} steps each."
         {
-          echo "## Session stress"
+          echo "## Session stress, part ${PART} of ${PARTS}"
           echo
           echo "- Commit: \`${GITHUB_SHA}\`"
           echo "- Base seed: \`${BASE_SEED}\`"
           echo "- Seeds: ${SEEDS} (\`${BASE_SEED}\` to \`${LAST_SEED}\`), ${ITERATIONS} steps each"
           echo
-          echo "Reproduce the whole run:"
+          echo "Reproduce this part:"
           echo
           echo "\`\`\`"
           echo "NX_SESSION_STRESS_BASE_SEED=${BASE_SEED} NX_SESSION_STRESS_SEEDS=${SEEDS} \\"
@@ -132,33 +151,58 @@ jobs:
         } >> "$GITHUB_STEP_SUMMARY"
       shell: bash
     - name: Build the tests
+      if: env.NX_SESSION_STRESS_SEEDS != '0'
       run: cargo test --release -p nx-ir-runtime --test session_stress --locked --no-run
-    # `--nocapture` lets the test print the seeds it runs, as it read them.
+    # The test runs on one thread, so a process for each core takes a share of the seeds.
+    # `--nocapture` lets each print the seeds it runs, as it read them.
     - name: 🎲 Run the stress test
+      if: env.NX_SESSION_STRESS_SEEDS != '0'
       run: |
-        set -o pipefail
-        cargo test --release -p nx-ir-runtime --test session_stress --locked -- --nocapture 2>&1 \
-          | tee "${RUNNER_TEMP}/stress.log"
+        base=$NX_SESSION_STRESS_BASE_SEED
+        seeds=$NX_SESSION_STRESS_SEEDS
+        shards=$(nproc)
+        pids=()
+        for ((shard = 0; shard < shards; shard += 1)); do
+          first=$((seeds * shard / shards))
+          count=$((seeds * (shard + 1) / shards - first))
+          if [ "$count" -eq 0 ]; then
+            continue
+          fi
+          NX_SESSION_STRESS_BASE_SEED=$((base + first)) NX_SESSION_STRESS_SEEDS=$count \
+            cargo test --release -p nx-ir-runtime --test session_stress --locked -- --nocapture \
+            > "${RUNNER_TEMP}/stress.${shard}.log" 2>&1 &
+          pids+=($!)
+        done
+        failed=0
+        for pid in "${pids[@]}"; do
+          wait "$pid" || failed=1
+        done
+        cat "${RUNNER_TEMP}"/stress.*.log > "${RUNNER_TEMP}/stress.all"
+        mv "${RUNNER_TEMP}/stress.all" "${RUNNER_TEMP}/stress.log"
+        cat "${RUNNER_TEMP}/stress.log"
+        exit "$failed"
       shell: bash
     # The differential half: the same seeds, reloads included, written as scripts by the `metered`
     # build, which records the meter reports, and replayed through the TypeScript session. The
-    # runtime's `dist` is built here from its source, as the replay loads it. The seeds go fifty
+    # runtime's `dist` is built here from its source, as the replay loads it. The seeds go 25
     # at a time, so that the scripts on disk stay small and a difference ends the job early. One
-    # process writes a fifty (the Rust test runs on one thread) while a process for each core
-    # replays the fifty before it between them, so the two halves overlap rather than alternate.
+    # process writes 25 (the Rust test runs on one thread) while a process for each core
+    # replays the 25 before them between them, so the two halves overlap rather than alternate.
     # What the writing run prints goes to `emit.log`, where the seed step below finds a failure.
     - name: Build the TypeScript runtime and the metered tests
+      if: env.NX_SESSION_STRESS_SEEDS != '0'
       run: |
         pnpm --filter "@nx-lang/ir-runtime..." build
         cargo test --release -p nx-ir-runtime --features metered --test session_stress --locked --no-run
     - name: 🎲 Replay the seeds through the TypeScript session
       id: replay
+      if: env.NX_SESSION_STRESS_SEEDS != '0'
       run: |
         base=$NX_SESSION_STRESS_BASE_SEED
         last=$((base + NX_SESSION_STRESS_SEEDS - 1))
         root="${RUNNER_TEMP}/session-stress"
         shards=$(nproc)
-        chunk=50
+        chunk=25
         # Writes the seeds of the chunk from $1 as scripts, in the background; `emitting` is its process.
         emit() {
           local first=$1
@@ -236,6 +280,8 @@ jobs:
       if: failure()
       run: |
         line=$(grep -s -m 1 'session stress, seed' "${RUNNER_TEMP}/stress.log" || true)
+        # Each process of the stress run stops at its own first failure: the others are listed too.
+        others=$(grep -s 'session stress, seed' "${RUNNER_TEMP}/stress.log" | tail -n +2 || true)
         settings=""
         features=""
         if [ -z "$line" ]; then
@@ -262,7 +308,7 @@ jobs:
         step=$(sed -n -E 's/^.*session stress, seed [0-9]+, step ([0-9]+).*$/\1/p' <<< "$line")
         step=${step:-$NX_SESSION_STRESS_ITERATIONS}
         if [ -n "$settings" ]; then
-          echo "::error::The run that writes the session stress scripts (no reloads) failed on seed ${seed} at step ${step}."
+          echo "::error::The metered run that writes the session stress scripts failed on seed ${seed} at step ${step}."
         else
           echo "::error::The session stress test failed on seed ${seed} at step ${step}."
         fi
@@ -271,13 +317,21 @@ jobs:
           echo "### Failed"
           echo
           if [ -n "$settings" ]; then
-            echo "In the run without reloads, which writes the scripts the TypeScript session replays:"
+            echo "In the \`metered\` run, which writes the scripts the TypeScript session replays:"
             echo
           fi
           echo "\`\`\`"
           echo "$line"
           echo "\`\`\`"
           echo
+          if [ -n "$others" ]; then
+            echo "Other processes of the run failed too:"
+            echo
+            echo "\`\`\`"
+            echo "$others"
+            echo "\`\`\`"
+            echo
+          fi
           echo "Reproduce it:"
           echo
           echo "\`\`\`"
