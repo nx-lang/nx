@@ -26,9 +26,9 @@
 //! with the model. Some of its reloads are undone too, and must give back the session a clone
 //! taken before the reload holds.</para>
 //!
-//! <para>A run takes a script's program, root and inputs and draws its own steps, so scripts that
-//! differ only in their steps would make the same runs: one of them, the first by name, makes
-//! them.</para>
+//! <para>A run takes a script's program, root and inputs, and of its steps only the arguments they
+//! set, which it draws from. Scripts alike in all of these would make the same runs, so one of
+//! them, the first by name, makes them.</para>
 //!
 //! <para>`NX_SESSION_STRESS_SEEDS` is how many seeds each root runs (default 4),
 //! `NX_SESSION_STRESS_ITERATIONS` how many steps a seed takes (default 40), and
@@ -864,8 +864,9 @@ fn every_script_root_survives_random_inputs() {
         let modules = prepare_all(&program.images);
         let linked = link(&modules, script["module"].as_str().expect("module"));
         let at = format!("{name}/{}", script["root"].as_str().expect("root"));
-        // A run takes these of a script and not its steps, so scripts that share them would make
-        // the same runs, byte for byte: the first by name makes them for all.
+        // All that a run takes of a script, the arguments its steps set included (the pool), so
+        // scripts that share these would make the same runs, byte for byte: the first by name
+        // makes them for all.
         let drawn_from = format!(
             "{name} {} {} {:?} {:?} {:?}",
             script["module"],
@@ -909,8 +910,10 @@ fn every_script_root_survives_random_inputs() {
         seen.undone_with_inputs,
         seen.undone_reloads
     );
-    // The default settings reach each kind of input the test is for.
-    if only.is_none() && seeds >= 4 && iterations >= 40 {
+    // The default settings, whose seeds are fixed, reach each kind of input the test is for, and
+    // so does any run as long as a chunk of the nightly's. A short run of other seeds may miss one.
+    let defaults = base == 1 && seeds >= 4 && iterations >= 40;
+    if only.is_none() && (defaults || seeds * iterations >= 2500) {
         assert!(seen.environment_changes > 0, "no environment change");
         assert!(seen.argument_changes > 0, "no argument change");
         assert!(seen.failed_flushes > 0, "no failed flush");

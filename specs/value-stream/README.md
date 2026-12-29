@@ -293,8 +293,9 @@ report with Rust's. Every script runs to its end: no runtime cuts a step.
 The scripts above are written by hand. The Rust stress test
 (`crates/nx-ir-runtime/tests/session_stress.rs`) drives every script's root through random taps,
 flushes, resets, argument and environment changes, realized and released items, tight limits and
-undone flushes, and can write each run as one more script. Scripts that differ only in their steps would make the same
-runs, so only the first of them by name makes any:
+undone flushes, and can write each run as one more script. Scripts with the same root
+and inputs, the arguments their steps set included, would make the same runs, so only the first of
+them by name makes any:
 
 ```sh
 NX_SESSION_STRESS_EMIT=/tmp/stress \

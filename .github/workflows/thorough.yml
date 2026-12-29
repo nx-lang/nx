@@ -280,6 +280,8 @@ jobs:
       if: failure()
       run: |
         line=$(grep -s -m 1 'session stress, seed' "${RUNNER_TEMP}/stress.log" || true)
+        # Each process of the stress run stops at its own first failure: the others are listed too.
+        others=$(grep -s 'session stress, seed' "${RUNNER_TEMP}/stress.log" | tail -n +2 || true)
         settings=""
         features=""
         if [ -z "$line" ]; then
@@ -306,7 +308,7 @@ jobs:
         step=$(sed -n -E 's/^.*session stress, seed [0-9]+, step ([0-9]+).*$/\1/p' <<< "$line")
         step=${step:-$NX_SESSION_STRESS_ITERATIONS}
         if [ -n "$settings" ]; then
-          echo "::error::The run that writes the session stress scripts (no reloads) failed on seed ${seed} at step ${step}."
+          echo "::error::The metered run that writes the session stress scripts failed on seed ${seed} at step ${step}."
         else
           echo "::error::The session stress test failed on seed ${seed} at step ${step}."
         fi
@@ -315,13 +317,21 @@ jobs:
           echo "### Failed"
           echo
           if [ -n "$settings" ]; then
-            echo "In the run without reloads, which writes the scripts the TypeScript session replays:"
+            echo "In the \`metered\` run, which writes the scripts the TypeScript session replays:"
             echo
           fi
           echo "\`\`\`"
           echo "$line"
           echo "\`\`\`"
           echo
+          if [ -n "$others" ]; then
+            echo "Other processes of the run failed too:"
+            echo
+            echo "\`\`\`"
+            echo "$others"
+            echo "\`\`\`"
+            echo
+          fi
           echo "Reproduce it:"
           echo
           echo "\`\`\`"
