@@ -958,8 +958,8 @@ the live items must be what a walk of the tree counts. A flush right after a flu
 (4 seeds of 40 steps for each root by default), `NX_SESSION_STRESS_BASE_SEED` the first seed (1 by
 default, so a pull request's run always tries the same seeds), and `NX_SESSION_STRESS_SEED` runs
 one seed. A failure names the seed, the step and the root. The nightly `thorough.yml` workflow
-runs 1000 seeds of 100 steps from a base seed it derives from the run's id, so each night tries
-new seeds; it can also be started by hand with other counts, a base seed and a branch, and its job
+runs 500 seeds of 100 steps, split between four jobs, from a base seed it derives from the run's
+id, so each night tries new seeds; it can also be started by hand with other counts, a base seed and a branch, and its job
 summary gives the base seed and the command that reruns a failing seed.
 The cost tests remain in `nx-codegen`; they run generated host values
 through this runtime and the TypeScript one and hold this runtime's allocations to its counts

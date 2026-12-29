@@ -78,28 +78,6 @@ export function sameJson(found, wanted, what) {
   }
 }
 
-/** A dump as plain data: maps, sets, bigints and functions written so that two dumps compare. */
-export function plain(value) {
-  return JSON.stringify(value, (_, held) => {
-    if (typeof held === "bigint") {
-      return `${held}n`;
-    }
-    if (typeof held === "function") {
-      return "<function>";
-    }
-    if (held instanceof Map) {
-      return { $map: [...held] };
-    }
-    if (held instanceof Set) {
-      return { $set: [...held] };
-    }
-    if (typeof held === "number" && !Number.isFinite(held)) {
-      return String(held);
-    }
-    return held;
-  });
-}
-
 /**
  * A parsed dump with each `{ $seen: n }` naming the path of the object it holds again in place of
  * its number (review RF91). `$session.dump` numbers every object in the order it walks them, so an
@@ -522,14 +500,27 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
   };
   sameCensus(`${label} start`, script.census);
 
-  // Each held-again object named by its path, so that states spliced from two dumps compare (RF91).
-  const dumpOf = () => (metered ? JSON.stringify(seenByPath(JSON.parse(plain($session.dump(session))))) : undefined);
+  // The session's state now. `$session.dump` returns plain data that shares nothing with the
+  // session, so a snapshot holds while the session goes on. `state()` is the dump with each
+  // held-again object named by its path, so that states spliced from two dumps compare (RF91).
+  // Most steps compare no state, so it is made when it is first asked for: made for every step, it
+  // took most of a replay's time. Nothing may write to what `raw` or `state()` gives.
+  const snapshot = () => {
+    if (!metered) {
+      return undefined;
+    }
+    const raw = $session.dump(session);
+    let named;
+    return { raw, state: () => (named ??= seenByPath(raw)) };
+  };
   // The state the last call that settled one left: the start, a flush with an input, a reset or an
   // undo. A failed flush or reset goes back to it. A flush with no input settles nothing, and
   // neither does a call that takes no input, though it may hold another object for an equal value,
   // as a `setArguments` of the values held does: a dump names an object held twice, so only the
   // dump of a settled state has the form of the one a failed flush or an undo puts back.
-  let settled = metered ? JSON.parse(dumpOf()) : undefined;
+  // It is a function that gives the state, as `undoable`'s are: few of them are ever asked for.
+  let held = snapshot();
+  let settled = held?.state;
   // What an undo puts back: the state settled before the last successful flush with an input, or
   // reset, with the item failures the session held then. An undo takes it, so a second has
   // nothing to put back.
@@ -549,7 +540,8 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
       // What a run that failed before this step charged is no part of it.
       $session.takeFailedCall(session);
     }
-    const before = dumpOf();
+    // Nothing ran on the session since the last step's snapshot, or the start's.
+    const before = held;
     const fuelBefore = session.fuelSpent;
     const inbound = session.nextDispatchSequence;
     let failure;
@@ -614,7 +606,7 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
             throw new Error(`${at}: realized item ${item}, expected ${recorded.item}`);
           }
           if (metered) {
-            const isNew = !JSON.parse(before).now.live.items.some(([held]) => held === item);
+            const isNew = !before.raw.now.live.items.some(([held]) => held === item);
             if (isNew !== recorded.new) {
               throw new Error(`${at}: the item is ${isNew ? "new" : "one the session held"}, expected ${recorded.new ? "a new one" : "one it held"}`);
             }
@@ -652,7 +644,7 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
           }
           if (metered) {
             // The session is back at the epoch and the sequence the mirror is at.
-            const state = JSON.parse(dumpOf());
+            const state = $session.dump(session);
             if (state.epoch !== mirror.held.epoch || state.now.live.sequence !== mirror.held.nextSequence) {
               throw new Error(`${at}: after the undo the session is at epoch ${state.epoch}, sequence ${state.now.live.sequence}, and the mirror at ${mirror.held.epoch}, ${mirror.held.nextSequence}`);
             }
@@ -749,7 +741,8 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
       throw new Error(`${at}: the next dispatch sequence is ${session.nextDispatchSequence}, expected ${recorded.nextDispatchSequence}`);
     }
     if (metered) {
-      const after = JSON.parse(dumpOf());
+      const after = snapshot();
+      held = after;
       if (failure !== undefined) {
         // What the design's D5 gives for each kind of failed call.
         let wanted;
@@ -759,18 +752,18 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
           // since that flush filled (a `realizeItem` places content, and so can derive), and so
           // they are those the session held before this step (RF59).
           // A flush with no input since emptied the item failures, which a failed flush leaves.
-          const held = JSON.parse(before);
-          wanted = { ...settled, inbound: after.inbound, caches: held.caches, itemFailures: held.itemFailures };
-          if (after.inbound !== inbound) {
+          const { caches, itemFailures } = before.state();
+          wanted = { ...settled(), inbound: after.raw.inbound, caches, itemFailures };
+          if (after.raw.inbound !== inbound) {
             throw new Error(`${at}: a failed ${kind} moved the inbound sequence`);
           }
         } else {
-          wanted = JSON.parse(before);
+          wanted = { ...before.state() };
           if (taken) {
             wanted.inbound += 1;
           }
         }
-        const difference = firstDifference(after, wanted);
+        const difference = firstDifference(after.state(), wanted);
         if (difference !== undefined) {
           throw new Error(`${at}: the state after the failure differs at ${difference}`);
         }
@@ -778,8 +771,8 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
       if (failure === undefined && kind === "undoFlush" && undoable?.reload !== undefined) {
         // What D6 gives for an undone reload: the session exactly as before the reload, its journal
         // with its first segment, and no undo left.
-        const wanted = { ...undoable.reload, undo: null, inbound: after.inbound };
-        const difference = firstDifference(after, wanted);
+        const wanted = { ...undoable.reload(), undo: null, inbound: after.raw.inbound };
+        const difference = firstDifference(after.state(), wanted);
         if (difference !== undefined) {
           throw new Error(`${at}: the state after the undone reload differs at ${difference}`);
         }
@@ -791,28 +784,31 @@ function runScriptBody(entry, label, script, expected, batches, inProcess, ident
         if (undoable === undefined) {
           throw new Error(`${at}: an undo succeeded with no flush to undo`);
         }
-        sameJson(after.tables.journal, [0, 0], `${at}: the journal after the undo`);
-        const wanted = { ...undoable, undo: null, inbound: after.inbound, caches: after.caches, tables: { ...undoable.tables, journal: [0, 0] } };
-        const difference = firstDifference(after, wanted);
+        const found = after.state();
+        sameJson(found.tables.journal, [0, 0], `${at}: the journal after the undo`);
+        const state = undoable.state();
+        const wanted = { ...state, undo: null, inbound: found.inbound, caches: found.caches, tables: { ...state.tables, journal: [0, 0] } };
+        const difference = firstDifference(found, wanted);
         if (difference !== undefined) {
           throw new Error(`${at}: the state after the undo differs at ${difference}`);
         }
       }
-      const held = JSON.parse(before);
       if (failure === undefined && kind === "reload") {
         // An undo puts back the session the reload replaced, pending inputs and all, whose own
         // settled state, the one a failed flush or an undone flush after it goes back to, is the
         // one settled before the reload.
-        undoable = after.undo === null ? undefined : { reload: held, settled };
-        settled = after;
+        undoable = after.raw.undo === null ? undefined : { reload: before.state, settled };
+        settled = after.state;
       } else if (failure === undefined && kind === "undoFlush" && undoable?.reload !== undefined) {
         // The undo used the session's one undo: the state a failed flush goes back to is the one
         // settled before the reload, with no undo left (RF75 of add-lean-live-tree).
-        settled = { ...undoable.settled, undo: null };
+        const earlier = undoable.settled;
+        settled = () => ({ ...earlier(), undo: null });
         undoable = undefined;
-      } else if (failure === undefined && (kind === "reset" || kind === "undoFlush" || (kind === "flush" && held.inputs.length > 0))) {
-        undoable = kind === "undoFlush" || after.undo === null ? undefined : { ...settled, itemFailures: held.itemFailures };
-        settled = after;
+      } else if (failure === undefined && (kind === "reset" || kind === "undoFlush" || (kind === "flush" && before.raw.inputs.length > 0))) {
+        const earlier = settled;
+        undoable = kind === "undoFlush" || after.raw.undo === null ? undefined : { state: () => ({ ...earlier(), itemFailures: before.state().itemFailures }) };
+        settled = after.state;
       }
     }
     sameIdentity(at, index);
